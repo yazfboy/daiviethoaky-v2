@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "eval": "vitest run --config vitest.eval.config.mts",
     "eval:director": "vitest run --config vitest.director.config.mts",
-    "do:chu-dau": "node scripts/do-chu-dau.mjs"
+    "do:chu-dau": "node scripts/do-chu-dau.mjs",
+    "video:index": "vitest run --config vitest.video.config.mts"
   },
   "dependencies": {
     "@google/genai": "3.6.1",

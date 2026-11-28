@@ -41,9 +41,11 @@ function judge(c: DirectorCase, o: DirectorOutcome): Verdict {
 
 async function runCase(c: DirectorCase): Promise<CaseResult> {
   const messages: ChatTurn[] = [...(c.history ?? []), { role: "user", text: c.question }];
-  const outcome = await decideShot({ characterId: c.character, messages, shown: [], enabled: true });
+  // Công tắc video TẮT (mặc định của app): phải y hệt Phase 3 và không lượt nào ra video (AC1 Phase 4).
+  const outcome = await decideShot({ characterId: c.character, messages, shown: [], enabled: true, video: false });
   const got = outcome.shot.kind === "image" ? outcome.shot.topicId : "none";
-  return { c, outcome, got, verdict: judge(c, outcome) };
+  // Có đề bài video khi công tắc tắt là sai (không được tìm video).
+  return { c, outcome, got, verdict: outcome.videoBrief ? "SAI" : judge(c, outcome) };
 }
 
 async function runAll(cases: DirectorCase[], concurrency: number, log: (s: string) => void): Promise<CaseResult[]> {
@@ -134,6 +136,7 @@ function renderReport(results: CaseResult[], links: LinkResult[] | null, meta: {
   lines.push("- Chấm: ĐÚNG (khớp kỳ vọng hoặc kết quả chấp nhận được) · BỎ LỠ (lẽ ra có ảnh mà không có) · SAI (ảnh khác chủ đề, hoặc có ảnh ở câu kỳ vọng không ảnh) · LỖI HẠ TẦNG (gọi AI thất bại sau 2 lượt chạy lại).");
   lines.push("- Ngưỡng: ĐÚNG ≥ 80% và SAI = 0. Ảnh của mỗi chủ đề lấy từ kho đã duyệt nên đúng chủ đề thì đúng thời kỳ (test `npm test` soát kho).");
   lines.push(`- **Kết luận: ${o.verdict}** · ĐÚNG ${o.correct}/${results.length} (${pct(o.correct, results.length)}) · SAI ${o.wrong} · BỎ LỠ ${results.filter((r) => r.verdict === "BỎ LỠ").length} · LỖI HẠ TẦNG ${o.infra}`);
+  lines.push(`- Công tắc video TẮT (Phase 4, AC1): ${results.some((r) => r.outcome.videoBrief) ? "**có lượt ra đề bài video (SAI)**" : "không lượt nào ra video"}. Bộ chế độ bật video: \`eval/dao-dien/ket-qua-video.md\`.`);
   lines.push("");
   lines.push("## Theo nhân vật");
   lines.push("");

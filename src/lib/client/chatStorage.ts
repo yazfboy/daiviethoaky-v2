@@ -1,9 +1,10 @@
 import type { ChatRole } from "@/lib/chatProtocol";
 import type { MediaRef } from "@/lib/media/types";
+import { sanitizeVideoClip } from "@/lib/media/video";
 
 // Lưu lịch sử trò chuyện trong localStorage của trình duyệt, tách theo nhân vật.
 // Phase 3 thêm trường tùy chọn `media` (minh họa của lượt đáp). Lịch sử cũ không có trường này vẫn đọc được
-// nên giữ nguyên khóa v1.
+// nên giữ nguyên khóa v1. Phase 4 thêm phần tử `{ kind: "video", ... }` (đoạn video đã cắt) vào `media`.
 
 export interface StoredMessage {
   id: string;
@@ -19,11 +20,18 @@ const keyFor = (characterId: string) => `dvhk:chat:v${VERSION}:${characterId}`;
 /** Giữ lại các tham chiếu minh họa hợp lệ; dữ liệu lạ thì bỏ (không làm hỏng cả lịch sử). */
 function sanitizeMedia(raw: unknown): MediaRef[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  const refs = raw.filter(
-    (r): r is MediaRef =>
-      !!r && typeof r === "object" && (r as MediaRef).kind === "image" && typeof (r as MediaRef).id === "string",
-  );
-  return refs.length > 0 ? refs.map(({ kind, id }) => ({ kind, id })) : undefined;
+  const refs: MediaRef[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const kind = (r as { kind?: unknown }).kind;
+    if (kind === "image" && typeof (r as { id?: unknown }).id === "string") {
+      refs.push({ kind: "image", id: (r as { id: string }).id });
+    } else if (kind === "video") {
+      const clip = sanitizeVideoClip(r);
+      if (clip) refs.push(clip);
+    }
+  }
+  return refs.length > 0 ? refs : undefined;
 }
 
 export function loadHistory(characterId: string): StoredMessage[] {

@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { formatClock, parseClock, sanitizeVideoClip, thumbnailUrl, watchUrl } from "@/lib/media/video";
+import { Bm25, foldVi, hasPhrase, looksHistorical, parseIsoDuration, searchTerms } from "@/lib/media/videoText";
+import { sanitizeBrief } from "@/lib/videoProtocol";
+
+describe("chuẩn hóa tiếng Việt", () => {
+  it("bỏ dấu, đ → d, chữ thường", () => {
+    expect(foldVi("Bạch Đằng – Đống Đa")).toBe("bach dang – dong da");
+    expect(foldVi("Nguyễn Trãi")).toBe("nguyen trai");
+  });
+  it("từ khóa gồm âm tiết và cặp âm tiết liền nhau, bỏ từ dừng", () => {
+    const t = searchTerms("Ngô Quyền và trận Bạch Đằng năm 938");
+    expect(t).toContain("bach_dang");
+    expect(t).toContain("ngo_quyen");
+    expect(t).toContain("938");
+    expect(t).not.toContain("va");
+  });
+  it("so cụm từ theo ranh giới âm tiết", () => {
+    expect(hasPhrase(foldVi("Trận Bạch Đằng năm 1288"), "1288")).toBe(true);
+    expect(hasPhrase(foldVi("Quân Nguyên Mông"), "quân Nguyên")).toBe(true);
+    expect(hasPhrase(foldVi("Nguyên Mông"), "Nam Hán")).toBe(false);
+    expect(hasPhrase(foldVi("12880"), "1288")).toBe(false);
+  });
+});
+
+describe("BM25", () => {
+  const docs = [
+    { title: "Ngô Quyền: Người đặt nền móng cho độc lập tự chủ", text: "trận Bạch Đằng năm 938 đánh quân Nam Hán" },
+    { title: "Trần Hưng Đạo - Anh hùng kiệt xuất", text: "chiến thắng Bạch Đằng năm 1288 quân Nguyên" },
+    { title: "Dự báo thời tiết hôm nay", text: "Hà Nội nắng hanh" },
+  ];
+  it("tài liệu khớp cụm tên riêng xếp trên", () => {
+    const s = new Bm25(docs).score("Ngô Quyền trận Bạch Đằng 938");
+    expect(s.get(0)!.score).toBeGreaterThan(s.get(1)!.score);
+    expect(s.has(2)).toBe(false);
+    expect(s.get(0)!.pairs).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("lọc video có dấu hiệu lịch sử", () => {
+  it.each([
+    ["Hoàng đế Quang Trung – Vị anh hùng áo vải", ""],
+    ["Lễ hội Gò Đống Đa", ""],
+    ["Bản tin tối", "di tích Côn Sơn Kiếp Bạc"],
+  ])("'%s' được giữ", (title, desc) => expect(looksHistorical(title, desc)).toBe(true));
+  it.each([
+    ["Dự báo thời tiết hôm nay 28/11", "Hà Nội nắng hanh"],
+    ["Trận đấu bóng đá tối nay", "vừa kết thúc"],
+  ])("'%s' bị bỏ", (title, desc) => expect(looksHistorical(title, desc)).toBe(false));
+});
+
+describe("thời lượng và mốc giờ", () => {
+  it("đọc thời lượng ISO 8601 của YouTube", () => {
+    expect(parseIsoDuration("PT14M58S")).toBe(898);
+    expect(parseIsoDuration("PT1H2M3S")).toBe(3723);
+    expect(parseIsoDuration("PT45S")).toBe(45);
+    expect(parseIsoDuration("P0D")).toBe(0);
+    expect(parseIsoDuration("abc")).toBeNull();
+  });
+  it("định dạng và đọc mm:ss", () => {
+    expect(formatClock(592)).toBe("09:52");
+    expect(formatClock(3723)).toBe("1:02:03");
+    expect(parseClock("09:52")).toBe(592);
+    expect(parseClock("1:02:03")).toBe(3723);
+    expect(parseClock("75")).toBe(75);
+    expect(parseClock("9:75")).toBeNull();
+    expect(parseClock("abc")).toBeNull();
+  });
+  it("link gốc đúng mốc, ảnh xem trước từ i.ytimg.com", () => {
+    expect(watchUrl("rUZ9NkpgDuM", 592)).toBe("https://www.youtube.com/watch?v=rUZ9NkpgDuM&t=592s");
+    expect(thumbnailUrl("rUZ9NkpgDuM")).toBe("https://i.ytimg.com/vi/rUZ9NkpgDuM/hqdefault.jpg");
+  });
+});
+
+describe("kiểm dữ liệu từ ngoài vào", () => {
+  const ok = {
+    kind: "video",
+    videoId: "rUZ9NkpgDuM",
+    start: 592,
+    end: 642,
+    nature: "dung-lai",
+    caption: "Cảnh dựng lại trận Ngọc Hồi – Đống Đa.",
+    channel: "HTV - Đài Hà Nội",
+    title: "Hoàng đế Quang Trung",
+    embeddable: true,
+  };
+  it("đoạn video hợp lệ giữ nguyên, dữ liệu lạ thì bỏ", () => {
+    expect(sanitizeVideoClip(ok)).toEqual(ok);
+    expect(sanitizeVideoClip({ ...ok, videoId: "x" })).toBeNull();
+    expect(sanitizeVideoClip({ ...ok, end: 500 })).toBeNull();
+    expect(sanitizeVideoClip({ ...ok, nature: "phim-truyen" })).toBeNull();
+    expect(sanitizeVideoClip({ ...ok, caption: "" })).toBeNull();
+    expect(sanitizeVideoClip({ ...ok, end: 592 + 600 })).toBeNull();
+    expect(sanitizeVideoClip({ kind: "video", id: 3 })).toBeNull();
+  });
+  it("đề bài tìm video: cắt gọn, năm chỉ nhận số, thiếu từ khóa thì bỏ", () => {
+    expect(sanitizeBrief({ query: "  Ngô Quyền   trận Bạch Đằng ", years: ["938", "năm 938", 938], avoid: ["1288", "1288", "quân Nguyên"] })).toEqual({
+      query: "Ngô Quyền trận Bạch Đằng",
+      years: ["938"],
+      avoid: ["1288", "quân Nguyên"],
+    });
+    expect(sanitizeBrief({ query: "ab" })).toBeNull();
+    expect(sanitizeBrief(null)).toBeNull();
+  });
+});

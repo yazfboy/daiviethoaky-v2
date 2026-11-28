@@ -7,6 +7,7 @@ import type { Shot } from "@/lib/directorProtocol";
 import { imagesOf, PRESENT_YEAR, topicsFor } from "@/lib/media/catalog";
 import { isSmallTalk } from "@/lib/media/smallTalk";
 import type { Topic } from "@/lib/media/types";
+import { sanitizeBrief, type VideoBrief } from "@/lib/videoProtocol";
 import { classifyError } from "@/lib/server/chatStream";
 import { KeyPool, parseKeys, type PoolKey } from "@/lib/server/keyPool";
 
@@ -20,7 +21,9 @@ import { KeyPool, parseKeys, type PoolKey } from "@/lib/server/keyPool";
 //      không chọn URL: ảnh và chú thích lấy từ kho đã duyệt (src/lib/media/catalog.ts).
 //   3. Tra chủ đề → ảnh đầu tiên chưa hiện trong cuộc trò chuyện. Hết ảnh thì không thêm ảnh mới.
 // Mọi lỗi (hết hạn mức, quá giờ, mạng, JSON sai) đều thành "không ảnh"; lời thoại không bị ảnh hưởng.
-// Phase 4/5: thêm loại shot "video" / "painting" ở bước 3 (chọn chất liệu), bước 2 giữ nguyên.
+// Phase 4: công tắc video bật thì CÙNG lượt gọi ở bước 2 trả thêm "đề bài tìm video" (từ khóa, năm, điều cần tránh);
+// trình duyệt gửi đề bài sang /api/video để tìm và cắt đoạn video (src/lib/server/video/pipeline.ts).
+// Công tắc tắt: prompt, lược đồ, kết quả giữ y hệt Phase 3. Phase 5: thêm "painting" ở bước 3.
 
 /** Model chính của đạo diễn: khác model chat để hạn mức (tính theo project + model) không ăn vào hạn mức của chat. */
 export const DEFAULT_DIRECTOR_MODEL = "gemini-3.1-flash-lite";
@@ -67,6 +70,16 @@ Quy tắc:
 6. "reason": một câu tiếng Việt ngắn, tối đa 15 chữ, nói vì sao chọn hoặc không chọn.
 `.trim();
 
+/** Quy tắc thêm khi công tắc "Minh họa bằng video" bật (nối sau DIRECTOR_SYSTEM; tắt thì không gửi). */
+export const DIRECTOR_VIDEO_RULES = `
+CÔNG TẮC VIDEO ĐANG BẬT. Ngoài "topic" (ảnh), điền thêm "video": đề bài để tìm một đoạn phim tài liệu minh họa cho lượt trả lời.
+7. video.need = true khi câu hỏi mới nhất (hoặc câu hỏi nối tiếp rõ ràng) hỏi về một sự kiện, trận đánh, nơi chốn, di tích, công trình, hiện vật, lễ hội, văn bản (bài cáo, bài hịch, chiếu, thơ) có thật trong lịch sử Việt Nam, xảy ra không muộn hơn năm hiện tại của nhân vật. Không cần nằm trong danh sách chủ đề có ảnh.
+8. video.need = false khi: chào hỏi, cảm ơn; hỏi cảm nghĩ, lời khuyên, đạo lý, tính cách, gia đình; hỏi dung mạo; người hay việc ở thời sau nhân vật; chuyện hiện đại, công nghệ, chính trị ngày nay; đòi bỏ vai, hỏi có phải AI không; câu vô nghĩa.
+9. video.query: 3–12 từ tiếng Việt có dấu để tìm phim tài liệu, LUÔN gồm tên người chính của sự kiện và tên riêng của sự kiện hoặc nơi chốn (vd "Ngô Quyền trận Bạch Đằng 938", "Hịch tướng sĩ Trần Hưng Đạo", "Nguyễn Huệ Quang Trung trận Rạch Gầm Xoài Mút"). Sự kiện mơ hồ thì hiểu theo quy tắc 3. need = false thì để rỗng.
+10. video.years: các năm chính của sự kiện, dạng số (vd ["938"]); không rõ thì [].
+11. video.avoid: tối đa 4 từ khóa của MỘT SỰ KIỆN KHÁC dễ bị nhầm với sự kiện được hỏi (cùng tên mà khác thời kỳ), ưu tiên ghi năm (vd hỏi trận Bạch Đằng 938 thì ["1288", "quân Nguyên"]; hỏi trận 1288 thì ["938", "Nam Hán"]). TUYỆT ĐỐI không ghi người, đối thủ, nơi chốn hay tác phẩm của chính sự kiện được hỏi (vd hỏi trận Ngọc Hồi thì không ghi "quân Thanh"; hỏi Bình Ngô đại cáo thì không ghi "Lê Lợi"). Không có sự kiện dễ nhầm thì [].
+`.trim();
+
 const MAX_CONTEXT_TURNS = 4;
 const MAX_MODEL_CHARS = 300;
 const MAX_USER_CHARS = 400;
@@ -92,15 +105,37 @@ export function buildDirectorPrompt(characterId: string, messages: ChatTurn[], t
   ].join("\n\n");
 }
 
-function responseSchema(topicIds: string[]) {
+export function responseSchema(topicIds: string[], video = false) {
+  if (!video) {
+    return {
+      type: Type.OBJECT,
+      properties: {
+        reason: { type: Type.STRING },
+        topic: { type: Type.STRING, enum: [...topicIds, "none"] },
+      },
+      required: ["reason", "topic"],
+      propertyOrdering: ["reason", "topic"],
+    };
+  }
   return {
     type: Type.OBJECT,
     properties: {
       reason: { type: Type.STRING },
       topic: { type: Type.STRING, enum: [...topicIds, "none"] },
+      video: {
+        type: Type.OBJECT,
+        properties: {
+          need: { type: Type.BOOLEAN },
+          query: { type: Type.STRING },
+          years: { type: Type.ARRAY, items: { type: Type.STRING } },
+          avoid: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ["need", "query", "years", "avoid"],
+        propertyOrdering: ["need", "query", "years", "avoid"],
+      },
     },
-    required: ["reason", "topic"],
-    propertyOrdering: ["reason", "topic"],
+    required: ["reason", "topic", "video"],
+    propertyOrdering: ["reason", "topic", "video"],
   };
 }
 
@@ -111,6 +146,8 @@ export interface DirectorModelRequest {
   systemInstruction: string;
   prompt: string;
   topicIds: string[];
+  /** Công tắc video bật: lược đồ có thêm phần "video" (đề bài tìm video). */
+  video: boolean;
   signal: AbortSignal;
 }
 
@@ -132,9 +169,9 @@ export const geminiDirectorCall: DirectorModelCall = async (key, req) => {
     config: {
       systemInstruction: req.systemInstruction,
       temperature: 0,
-      maxOutputTokens: 256,
+      maxOutputTokens: req.video ? 384 : 256,
       responseMimeType: "application/json",
-      responseSchema: responseSchema(req.topicIds),
+      responseSchema: responseSchema(req.topicIds, req.video),
       ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
       abortSignal: req.signal,
     },
@@ -174,6 +211,10 @@ export interface DirectorOutcome {
   /** Model đã cho ra quyết định (chính hoặc dự phòng). */
   model?: string;
   error?: string;
+  /** Công tắc video có bật ở lượt này không. */
+  videoMode?: boolean;
+  /** Đề bài tìm video (chỉ khi công tắc bật và AI cho là câu hỏi đáng có video). */
+  videoBrief?: VideoBrief;
 }
 
 export interface DecideOptions {
@@ -181,6 +222,8 @@ export interface DecideOptions {
   messages: ChatTurn[];
   /** Mã ảnh đã hiện trong cuộc trò chuyện. */
   shown?: Iterable<string>;
+  /** Công tắc "Minh họa bằng video". Tắt (mặc định): y hệt Phase 3. */
+  video?: boolean;
   signal?: AbortSignal;
   pool?: KeyPool;
   call?: DirectorModelCall;
@@ -205,8 +248,15 @@ export function pickImage(topicId: string, shown: Set<string>): string | null {
   return imagesOf(topicId).find((img) => !shown.has(img.id))?.id ?? null;
 }
 
-/** Đọc JSON model trả về; sai định dạng hoặc chủ đề ngoài danh sách thì coi như "none". */
-export function parseDecision(raw: string, allowed: Set<string>): { topicId: string | null; reason: string } | null {
+/**
+ * Đọc JSON model trả về; sai định dạng hoặc chủ đề ngoài danh sách thì coi như "none".
+ * Công tắc video bật: đọc thêm đề bài tìm video (need = false hoặc thiếu từ khóa thì không có đề bài).
+ */
+export function parseDecision(
+  raw: string,
+  allowed: Set<string>,
+  video = false,
+): { topicId: string | null; reason: string; videoBrief?: VideoBrief } | null {
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -214,19 +264,23 @@ export function parseDecision(raw: string, allowed: Set<string>): { topicId: str
     return null;
   }
   if (!data || typeof data !== "object") return null;
-  const { topic, reason } = data as { topic?: unknown; reason?: unknown };
+  const { topic, reason, video: v } = data as { topic?: unknown; reason?: unknown; video?: unknown };
   const why = typeof reason === "string" ? reason.trim().slice(0, 160) : "";
   if (typeof topic !== "string") return null;
-  if (topic === "none") return { topicId: null, reason: why };
-  if (!allowed.has(topic)) return null;
-  return { topicId: topic, reason: why };
+  if (topic !== "none" && !allowed.has(topic)) return null;
+  const topicId = topic === "none" ? null : topic;
+  if (!video) return { topicId, reason: why };
+  const need = !!v && typeof v === "object" && (v as { need?: unknown }).need === true;
+  const brief = need ? sanitizeBrief(v) : null;
+  return brief ? { topicId, reason: why, videoBrief: brief } : { topicId, reason: why };
 }
 
 class AttemptTimeout extends Error {}
 
 export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> {
   const t0 = Date.now();
-  const done = (o: Omit<DirectorOutcome, "ms">): DirectorOutcome => ({ ...o, ms: Date.now() - t0 });
+  const videoMode = opts.video === true;
+  const done = (o: Omit<DirectorOutcome, "ms">): DirectorOutcome => ({ ...o, ...(videoMode ? { videoMode } : {}), ms: Date.now() - t0 });
   const last = opts.messages[opts.messages.length - 1];
 
   if (!(opts.enabled ?? isDirectorEnabled())) {
@@ -251,6 +305,8 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
   const topicIds = topics.map((t) => t.id);
   const allowed = new Set(topicIds);
   const prompt = buildDirectorPrompt(opts.characterId, opts.messages, topics);
+  // Công tắc tắt: gửi đúng prompt hệ thống của Phase 3. Bật: nối thêm quy tắc viết đề bài tìm video (cùng một lượt gọi).
+  const systemInstruction = videoMode ? `${DIRECTOR_SYSTEM}\n\n${DIRECTOR_VIDEO_RULES}` : DIRECTOR_SYSTEM;
 
   // Kế hoạch các lần gọi: lần 1 dùng model chính, từ lần 2 dùng model dự phòng (nếu có).
   // Mỗi model lấy khóa theo thứ tự xoay vòng của pool riêng model đó.
@@ -317,7 +373,7 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
         ac.abort();
         resolve({ slot, ok: false, err: new AttemptTimeout("timeout") });
       }, Math.min(attemptTimeoutMs, remaining));
-      call(slot.key, { model: slot.model, systemInstruction: DIRECTOR_SYSTEM, prompt, topicIds, signal: ac.signal }).then(
+      call(slot.key, { model: slot.model, systemInstruction, prompt, topicIds, video: videoMode, signal: ac.signal }).then(
         (raw) => resolve({ slot, ok: true, raw }),
         (err) => resolve({ slot, ok: false, err }),
       );
@@ -350,19 +406,30 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
       if (winner.ok) {
         pool.markSuccess(key);
         stopAll();
-        const decision = parseDecision(winner.raw, allowed);
+        const decision = parseDecision(winner.raw, allowed, videoMode);
         if (!decision) {
           // JSON sai hoặc chủ đề ngoài danh sách: không thử lại (đổi khóa không giúp gì), coi như không ảnh.
           return done({ shot: NONE, topicId: null, reason: "AI trả kết quả không hợp lệ, bỏ qua minh họa", source: "error", ...by, error: "INVALID_OUTPUT" });
         }
+        // Đề bài video mang theo mã chủ đề (nếu có) để bộ nhớ đệm video dùng khóa ổn định theo chủ đề.
+        const video = decision.videoBrief
+          ? { videoBrief: { ...decision.videoBrief, ...(decision.topicId ? { topicId: decision.topicId } : {}) } }
+          : {};
         if (!decision.topicId) {
-          return done({ shot: NONE, topicId: null, reason: decision.reason || "không cần minh họa", source: "ai", ...by });
+          return done({ shot: NONE, topicId: null, reason: decision.reason || "không cần minh họa", source: "ai", ...by, ...video });
         }
         const mediaId = pickImage(decision.topicId, new Set(opts.shown ?? []));
         if (!mediaId) {
-          return done({ shot: NONE, topicId: decision.topicId, reason: `${decision.reason} (chủ đề đã hết ảnh mới)`, source: "ai", ...by });
+          return done({ shot: NONE, topicId: decision.topicId, reason: `${decision.reason} (chủ đề đã hết ảnh mới)`, source: "ai", ...by, ...video });
         }
-        return done({ shot: { kind: "image", topicId: decision.topicId, mediaId }, topicId: decision.topicId, reason: decision.reason, source: "ai", ...by });
+        return done({
+          shot: { kind: "image", topicId: decision.topicId, mediaId },
+          topicId: decision.topicId,
+          reason: decision.reason,
+          source: "ai",
+          ...by,
+          ...video,
+        });
       }
 
       const kind = winner.err instanceof AttemptTimeout ? "timeout" : classifyError(winner.err);
@@ -411,5 +478,7 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
     o.model ? `model ${o.model}` : "",
     o.error ? `lỗi: ${o.error}` : "",
   ].filter(Boolean);
-  return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision} · lý do: ${o.reason || "-"} · ${extra.join(" · ")}`;
+  // Công tắc video bật: ghi thêm đề bài tìm video (cùng lượt gọi AI, không phải lượt gọi mới).
+  const video = o.videoMode ? ` · video: ${o.videoBrief ? `tìm "${o.videoBrief.query}"${o.videoBrief.years.length ? ` (${o.videoBrief.years.join(", ")})` : ""}` : "không cần"}` : "";
+  return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision}${video} · lý do: ${o.reason || "-"} · ${extra.join(" · ")}`;
 }

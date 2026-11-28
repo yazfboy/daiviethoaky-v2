@@ -47,6 +47,25 @@ describe("lưu lịch sử kèm minh họa", () => {
     expect(loadHistory("ngo-quyen").some((m) => m.media)).toBe(false);
   });
 
+  it("lưu và đọc lại đoạn video của lượt (Phase 4), cùng với ảnh", () => {
+    const clip = {
+      kind: "video" as const,
+      videoId: "rUZ9NkpgDuM",
+      start: 592,
+      end: 642,
+      nature: "dung-lai" as const,
+      caption: "Cảnh dựng lại trận Ngọc Hồi – Đống Đa.",
+      channel: "HTV - Đài Hà Nội",
+      title: "Hoàng đế Quang Trung",
+      embeddable: true,
+    };
+    saveHistory("quang-trung", [
+      { id: "1", role: "user", text: "Kể trận Ngọc Hồi" },
+      { id: "2", role: "model", text: "...", media: [{ kind: "image", id: "dong-da-go-tuong" }, clip] },
+    ]);
+    expect(loadHistory("quang-trung")[1].media).toEqual([{ kind: "image", id: "dong-da-go-tuong" }, clip]);
+  });
+
   it("dữ liệu minh họa lạ thì bỏ phần minh họa, giữ lời thoại", () => {
     g.window!.localStorage.setItem(
       "dvhk:chat:v1:quang-trung",

@@ -1,0 +1,16 @@
+{
+  "note": "Kênh YouTube chính chủ dùng để dựng chỉ mục video (npm run video:index). Chỉ thêm kênh của đài truyền hình, báo, cơ quan, bảo tàng tự sản xuất nội dung; không thêm kênh đăng lại hay kênh tự dựng nội dung bằng AI. maxPages: số trang (50 video/trang) đọc ngược từ video mới nhất khi dựng lần đầu.",
+  "channels": [
+    { "handle": "@daihanoi-htv", "name": "HTV - Đài Hà Nội", "channelId": "UC7_mgS3z22z0WhR7COJ8E2w", "maxPages": 400 },
+    { "handle": "@qpvndigital", "name": "QPVN Digital", "maxPages": 100 },
+    { "handle": "@quocphongvietnamqpvn", "name": "QPVN - Truyền hình Quốc phòng Việt Nam", "maxPages": 300 },
+    { "handle": "@truyenhinhnghean", "name": "Nghệ An TV", "maxPages": 400 },
+    { "handle": "@baonhandanmedia", "name": "Báo Nhân Dân", "maxPages": 300 },
+    { "handle": "@vtv24", "name": "VTV24", "maxPages": 300 },
+    { "handle": "@VTV7tv", "name": "VTV7 - Kênh Giáo dục Quốc gia", "maxPages": 100 },
+    { "handle": "@thanhnientvnews", "name": "Báo Thanh Niên", "maxPages": 200 },
+    { "handle": "@daiptththanhhoa", "name": "Truyền hình Thanh Hóa", "maxPages": 200 },
+    { "handle": "@DaiPhatThanhTruyenHinhHaiPhong", "name": "Đài Phát thanh và Truyền hình Hải Phòng", "maxPages": 200 },
+    { "handle": "@DongThapTV", "name": "Truyền hình Đồng Tháp", "maxPages": 200 }
+  ]
+}
