@@ -242,7 +242,8 @@ export interface CutContext {
 
 function briefLine(brief: VideoBrief): string {
   const years = brief.years.length ? ` (năm ${brief.years.join(", ")})` : "";
-  return `${brief.query}${years}`;
+  const focus = brief.focus?.length ? `; trọng tâm câu hỏi: ${brief.focus.join(" / ")}` : "";
+  return `${brief.query}${years}${focus}`;
 }
 
 function avoidLine(brief: VideoBrief, presentYear: number): string {
@@ -343,7 +344,7 @@ export function buildVerifyPrompt(ctx: VerifyContext): string {
     '- years: các năm được nhắc tới trong lời bình hoặc chữ trên hình, dạng số (vd "1288"); không có thì rỗng.',
     "- askedAbout: điều câu hỏi hỏi tới, tức trọng tâm câu hỏi (một nơi, một sự kiện, một người hoặc một tác phẩm cụ thể), một cụm ngắn.",
     "- mainSubject: chủ đề chính của đoạn (chiếm phần lớn thời lượng).",
-    "- sameFocus: true nếu chủ đề chính của đoạn đúng là askedAbout (cùng nơi, cùng sự kiện, cùng người hoặc cùng tác phẩm). false nếu đoạn chỉ cùng thời kỳ hay cùng nhân vật nhưng nói việc khác; ví dụ hỏi về Vạn Kiếp mà đoạn kể trận Bạch Đằng thì false.",
+    "- sameFocus: true nếu chủ đề chính của đoạn đúng là askedAbout (cùng nơi, cùng sự kiện, cùng người hoặc cùng tác phẩm). false nếu đoạn chỉ cùng thời kỳ hay cùng nhân vật nhưng nói việc khác; ví dụ hỏi về Vạn Kiếp mà đoạn kể trận Bạch Đằng thì false. Đoạn nói đúng việc được hỏi bằng tên gọi khác, hoặc nêu nơi rộng hơn có chứa nơi được hỏi, hoặc kể việc được hỏi như một phần của câu chuyện lớn hơn mà vẫn là phần chính của đoạn, thì vẫn là true.",
     "- matches: true nếu sameFocus là true, chủ đề chính đúng là nội dung cần minh họa và đoạn không nói về một thời kỳ hay sự kiện khác. Đoạn KHÔNG cần nhắc năm, KHÔNG cần chứa mọi chi tiết của nội dung cần minh họa. false nếu chủ đề chính là việc khác, thời kỳ khác, hoặc nội dung cần minh họa chỉ được nhắc lướt.",
     "- nature: tu-lieu (hình quay di tích, hiện vật, lễ hội ngày nay), phim-tai-lieu (phỏng vấn, sơ đồ, lời bình xen cảnh), dung-lai (có diễn viên, phim truyện, cảnh dựng, sân khấu tái hiện), hoat-hinh (phim hoạt hình, đồ họa chuyển động). Đoạn có cảnh dựng lại thì chọn dung-lai; có hoạt hình thì chọn hoat-hinh.",
     '- caption: một câu tiếng Việt CÓ ĐỦ DẤU (viết "Đoạn phim tái hiện…", không viết "Doan phim tai hien…"), tối đa 35 chữ, nói đoạn này cho thấy gì; chỉ dùng điều nghe, thấy được; cảnh quay ngày nay thì nói rõ "ngày nay"; không thêm sự kiện nằm ngoài đoạn.',

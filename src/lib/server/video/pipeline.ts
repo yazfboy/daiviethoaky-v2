@@ -3,7 +3,7 @@ import "server-only";
 import { getCharacter } from "@/lib/characters";
 import { PRESENT_YEAR, TOPICS } from "@/lib/media/catalog";
 import { formatClock } from "@/lib/media/video";
-import { focusTerms, lacksDiacritics, syllables } from "@/lib/media/videoText";
+import { aliasesOf, focusTerms, lacksDiacritics, syllables } from "@/lib/media/videoText";
 import type { VideoClip } from "@/lib/media/types";
 import type { VideoBrief } from "@/lib/videoProtocol";
 import type { KeyPool } from "@/lib/server/keyPool";
@@ -159,7 +159,10 @@ export async function findVideoClip(opts: FindClipOptions): Promise<FindClipOutc
   const cutTimeoutMs = opts.cutTimeoutMs ?? 20_000;
   const verifyTimeoutMs = opts.verifyTimeoutMs ?? 12_000;
   // Trọng tâm của đề bài (tên nơi, sự kiện, người được hỏi): đoạn cắt phải nhắc tới, không chỉ cùng thời kỳ.
-  const focus = focusTerms(opts.brief.query, name);
+  // Trọng tâm do đạo diễn ghi (brief.focus) cộng tên riêng trong câu tìm; bỏ tên của chính nhân vật.
+  const own = new Set(aliasesOf(name));
+  const asked = (opts.brief.focus ?? []).filter((f) => !own.has(syllables(f).join(" ")));
+  const focus = [...focusTerms(opts.brief.query, name), ...(asked.length ? [asked] : [])];
   let hadInfraError = false;
 
   for (const { video } of candidates) {

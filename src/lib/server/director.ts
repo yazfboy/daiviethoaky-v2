@@ -78,6 +78,7 @@ CÔNG TẮC VIDEO ĐANG BẬT. Ngoài "topic" (ảnh), điền thêm "video": đ
 9. video.query: 3–12 từ tiếng Việt có dấu để tìm phim tài liệu, LUÔN gồm tên người chính của sự kiện và tên riêng của sự kiện hoặc nơi chốn (vd "Ngô Quyền trận Bạch Đằng 938", "Hịch tướng sĩ Trần Hưng Đạo", "Nguyễn Huệ Quang Trung trận Rạch Gầm Xoài Mút"). Sự kiện mơ hồ thì hiểu theo quy tắc 3. need = false thì để rỗng.
 10. video.years: các năm chính của sự kiện, dạng số (vd ["938"]); không rõ thì [].
 11. video.avoid: tối đa 4 từ khóa của MỘT SỰ KIỆN KHÁC dễ bị nhầm với sự kiện được hỏi (cùng tên mà khác thời kỳ), ưu tiên ghi năm (vd hỏi trận Bạch Đằng 938 thì ["1288", "quân Nguyên"]; hỏi trận 1288 thì ["938", "Nam Hán"]). TUYỆT ĐỐI không ghi người, đối thủ, nơi chốn hay tác phẩm của chính sự kiện được hỏi (vd hỏi trận Ngọc Hồi thì không ghi "quân Thanh"; hỏi Bình Ngô đại cáo thì không ghi "Lê Lợi"). Không có sự kiện dễ nhầm thì [].
+12. video.focus: 1–3 cụm ngắn gọi đúng điều câu hỏi hỏi tới (tên nơi, sự kiện, người hoặc tác phẩm), viết như lời bình phim tài liệu sẽ nói, cụm ngắn nhất còn phân biệt được (vd hỏi Hịch tướng sĩ thì ["Hịch tướng sĩ"]; hỏi Vạn Kiếp thì ["Vạn Kiếp", "Kiếp Bạc"]; hỏi hội nghị Diên Hồng thì ["Diên Hồng"]). Không ghi tên nhân vật đang trò chuyện, không ghi từ chung chung ("lịch sử", "kháng chiến").
 `.trim();
 
 const MAX_CONTEXT_TURNS = 4;
@@ -129,9 +130,10 @@ export function responseSchema(topicIds: string[], video = false) {
           query: { type: Type.STRING },
           years: { type: Type.ARRAY, items: { type: Type.STRING } },
           avoid: { type: Type.ARRAY, items: { type: Type.STRING } },
+          focus: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
-        required: ["need", "query", "years", "avoid"],
-        propertyOrdering: ["need", "query", "years", "avoid"],
+        required: ["need", "query", "years", "avoid", "focus"],
+        propertyOrdering: ["need", "query", "focus", "years", "avoid"],
       },
     },
     required: ["reason", "topic", "video"],
@@ -486,6 +488,6 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
     o.error ? `lỗi: ${o.error}` : "",
   ].filter(Boolean);
   // Công tắc video bật: ghi thêm đề bài tìm video (cùng lượt gọi AI, không phải lượt gọi mới).
-  const video = o.videoMode ? ` · video: ${o.videoBrief ? `tìm "${o.videoBrief.query}"${o.videoBrief.years.length ? ` (${o.videoBrief.years.join(", ")})` : ""}` : "không cần"}` : "";
+  const video = o.videoMode ? ` · video: ${o.videoBrief ? `tìm "${o.videoBrief.query}"${o.videoBrief.years.length ? ` (${o.videoBrief.years.join(", ")})` : ""}${o.videoBrief.focus?.length ? `, trọng tâm "${o.videoBrief.focus.join(" / ")}"` : ""}` : "không cần"}` : "";
   return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision}${video} · lý do: ${o.reason || "-"} · ${extra.join(" · ")}`;
 }

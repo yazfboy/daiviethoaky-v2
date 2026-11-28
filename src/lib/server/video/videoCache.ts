@@ -24,8 +24,8 @@ export interface CacheEntry {
 
 export const POSITIVE_TTL_MS = 30 * 86_400_000;
 export const NEGATIVE_TTL_MS = 12 * 3_600_000;
-/** Tăng mỗi khi luật cắt / kiểm định đổi. 2: kiểm đúng trọng tâm câu hỏi, chú thích phải đủ dấu tiếng Việt. */
-export const CACHE_RULES_VERSION = 2;
+/** Tăng mỗi khi luật cắt / kiểm định đổi. 2: kiểm trọng tâm, chú thích đủ dấu. 3: trọng tâm do đạo diễn ghi (focus). */
+export const CACHE_RULES_VERSION = 3;
 
 /**
  * Khóa đệm: nhân vật (giới hạn thời kỳ khác nhau) + mã chủ đề trong kho nếu câu hỏi khớp một chủ đề (ổn định dù mỗi lần

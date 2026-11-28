@@ -21,7 +21,7 @@ function secret(): Buffer {
 }
 
 function payload(characterId: string, question: string, brief: VideoBrief): string {
-  return JSON.stringify([characterId, question, brief.query, brief.years, brief.avoid, brief.topicId ?? ""]);
+  return JSON.stringify([characterId, question, brief.query, brief.years, brief.avoid, brief.focus ?? [], brief.topicId ?? ""]);
 }
 
 export function signBrief(characterId: string, question: string, brief: VideoBrief): string {

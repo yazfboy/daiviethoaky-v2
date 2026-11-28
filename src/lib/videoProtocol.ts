@@ -18,6 +18,11 @@ export interface VideoBrief {
   years: string[];
   /** Từ khóa của sự kiện dễ nhầm cần tránh (vd hỏi trận 938 thì ["1288", "quân Nguyên"]). */
   avoid: string[];
+  /**
+   * Trọng tâm câu hỏi: 1–3 cụm gọi đúng nơi, sự kiện, người hay tác phẩm được hỏi (vd ["Hịch tướng sĩ"]). Đoạn cắt
+   * phải nhắc tới ít nhất một cụm (luật cứng sau kiểm định), để không nhận đoạn chỉ cùng thời kỳ mà nói việc khác.
+   */
+  focus?: string[];
   /** Mã chủ đề trong kho ảnh nếu câu hỏi khớp một chủ đề: dùng làm khóa bộ nhớ đệm ổn định. */
   topicId?: string;
 }
@@ -76,11 +81,13 @@ export function sanitizeBrief(raw: unknown): VideoBrief | null {
   const query = typeof r.query === "string" ? r.query.replace(/\s+/g, " ").trim().slice(0, 120) : "";
   if (query.length < 3) return null;
   const foldedQuery = syllables(query).join(" ");
+  const focus = cleanList(r.focus, 3, 60);
   const topicId = typeof r.topicId === "string" && /^[a-z0-9-]{2,40}$/.test(r.topicId) ? r.topicId : undefined;
   return {
     query,
     years: cleanList(r.years, 4, 12).filter((y) => /^\d{2,4}$/.test(y)),
     avoid: cleanList(r.avoid, 6, 40).filter((a) => !hasPhrase(foldedQuery, a)),
+    ...(focus.length ? { focus } : {}),
     ...(topicId ? { topicId } : {}),
   };
 }

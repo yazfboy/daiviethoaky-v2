@@ -104,6 +104,10 @@ async function judgeClip(c: VideoCase, clip: VideoClip): Promise<Judge> {
   }
   if (votes.length === 0) return { ok: false, infra: true, reason: `giám khảo lỗi (${errors.join(", ") || "dữ liệu sai"})`, heard: "" };
   const yes = votes.filter((v) => v.ok);
+  // Phiếu hòa (vd 1/2 vì phiếu thứ ba lỗi): chưa có đa số, không kết luận được → lỗi hạ tầng, chấm lại.
+  if (yes.length * 2 === votes.length) {
+    return { ok: false, infra: true, reason: `phiếu hòa ${yes.length}/${votes.length}, thiếu phiếu quyết định (${errors.join(", ") || "giám khảo lỗi"})`, heard: votes[0].heard };
+  }
   const ok = yes.length > votes.length - yes.length;
   const pick = (ok ? yes : votes.filter((v) => !v.ok))[0];
   return { ok, reason: `${pick.reason} (phiếu: ${yes.length}/${votes.length} khớp)`, heard: pick.heard, yes: yes.length, votes: votes.length };
