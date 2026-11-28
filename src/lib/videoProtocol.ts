@@ -31,6 +31,8 @@ export interface VideoRequestBody {
   question: string;
   brief: VideoBrief;
   sig: string;
+  /** Thời gian (ms) còn lại tới hạn VIDEO_DEADLINE_MS của lượt; server chỉ tìm trong khoảng này (tối đa MAX_SEARCH_MS). */
+  budgetMs?: number;
 }
 
 export interface VideoResponse {
@@ -39,6 +41,17 @@ export interface VideoResponse {
 }
 
 export const MAX_QUESTION_CHARS = 1000;
+
+/** Video phải hiện chậm nhất 50 giây kể từ lúc người dùng gửi câu hỏi; quá hạn thì bỏ, giữ ảnh. */
+export const VIDEO_DEADLINE_MS = 50_000;
+/** Thời gian tối đa server tìm và cắt video cho một lượt. */
+export const MAX_SEARCH_MS = 45_000;
+
+/** Thời gian server được dùng cho lượt tìm: phần còn lại của hạn trừ 1,5 giây cho đường truyền, trong 5–45 giây. */
+export function searchTimeoutMs(budgetMs: unknown): number {
+  const budget = typeof budgetMs === "number" && Number.isFinite(budgetMs) ? budgetMs : MAX_SEARCH_MS;
+  return Math.round(Math.min(MAX_SEARCH_MS, Math.max(5_000, budget - 1_500)));
+}
 
 function cleanList(v: unknown, maxItems: number, maxLen: number): string[] {
   if (!Array.isArray(v)) return [];

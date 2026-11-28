@@ -103,3 +103,22 @@ describe("kiểm dữ liệu từ ngoài vào", () => {
     expect(sanitizeBrief(null)).toBeNull();
   });
 });
+
+describe("chữ AI viết và trọng tâm đề bài (Phase 4 bản sửa)", () => {
+  it("nhận ra chú thích mất dấu, không nhầm câu ít dấu tự nhiên", async () => {
+    const { lacksDiacritics } = await import("@/lib/media/videoText");
+    expect(lacksDiacritics("Doan phim hoat hinh ve Nguyen Trai viet Binh Ngô dai cao.")).toBe(true);
+    expect(lacksDiacritics("Đoạn phim tái hiện trận Bạch Đằng năm 938.")).toBe(false);
+    expect(lacksDiacritics("Cảnh quay Lam Kinh ngày nay")).toBe(false);
+    expect(lacksDiacritics("Di tích Lam Kinh")).toBe(false);
+    expect(lacksDiacritics("Video HTV về Côn Sơn")).toBe(false);
+  });
+  it("lấy trọng tâm: bỏ tên nhân vật, tách cụm dài, dùng tên gọi khác", async () => {
+    const { focusTerms } = await import("@/lib/media/videoText");
+    expect(focusTerms("Trần Hưng Đạo Vạn Kiếp nơi đóng quân", "Trần Hưng Đạo")).toEqual([["van kiep", "kiep bac"]]);
+    expect(focusTerms("Quang Trung đại phá quân Thanh trận Ngọc Hồi Đống Đa", "Quang Trung")).toEqual([["ngoc hoi"], ["dong da"]]);
+    expect(focusTerms("Nguyễn Huệ trận Rạch Gầm Xoài Mút", "Quang Trung")).toEqual([["rach gam"], ["xoai mut"]]);
+    expect(focusTerms("Ngô Quyền dung mạo", "Ngô Quyền")).toEqual([]);
+    expect(focusTerms("Hội nghị Diên Hồng", "Trần Hưng Đạo")).toEqual([["dien hong"]]);
+  });
+});

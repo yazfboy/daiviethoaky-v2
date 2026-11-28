@@ -19,7 +19,7 @@ import type { ImageMedia, VideoClip } from "@/lib/media/types";
 import { imageSrcSet, imageUrl, PANEL_SIZES, PANEL_WIDTHS } from "@/lib/media/urls";
 import { thumbnailUrl } from "@/lib/media/video";
 import { cleanModelText } from "@/lib/text";
-import type { SignedVideoBrief } from "@/lib/videoProtocol";
+import { VIDEO_DEADLINE_MS, type SignedVideoBrief } from "@/lib/videoProtocol";
 
 interface UiMessage extends StoredMessage {
   /** streaming: đang chạy chữ; error: bị lỗi giữa chừng (không lưu vào lịch sử). */
@@ -57,12 +57,16 @@ export function ChatScreen({ character }: { character: Character }) {
   const [videoOn, setVideoOn] = useVideoSetting();
   const [seekingVideo, setSeekingVideo] = useState(false);
   const [brokenVideos, setBrokenVideos] = useState<Set<string>>(() => new Set());
+  // Video tới muộn (người dùng đã hỏi câu mới): đã gắn vào lượt cũ nhưng không tự hiện ở vùng minh họa, chờ người
+  // dùng bấm "Có tư liệu" của lượt đó.
+  const [lateVideos, setLateVideos] = useState<Set<string>>(() => new Set());
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const directorAbortRef = useRef<AbortController | null>(null);
-  const videoAbortRef = useRef<AbortController | null>(null);
+  // Các lượt tìm video đang chạy: lượt của câu hỏi cũ vẫn chạy tiếp khi người dùng hỏi câu mới.
+  const videoJobsRef = useRef(new Set<AbortController>());
   const videoOnRef = useRef(videoOn);
   videoOnRef.current = videoOn;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -90,20 +94,20 @@ export function ChatScreen({ character }: { character: Character }) {
   }, [messages, hydrated, character.id]);
 
   // Hủy luồng chat, yêu cầu đạo diễn và yêu cầu tìm video khi rời trang (kể cả đổi nhân vật).
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const jobs = videoJobsRef.current;
+    return () => {
       abortRef.current?.abort();
       directorAbortRef.current?.abort();
-      videoAbortRef.current?.abort();
-    },
-    [],
-  );
+      for (const job of jobs) job.abort();
+    };
+  }, []);
 
-  // Tắt công tắc video: bỏ luôn lượt tìm video đang chạy (trình phát thì tự gỡ vì vùng minh họa thôi hiện video).
+  // Tắt công tắc video: bỏ luôn mọi lượt tìm video đang chạy (trình phát thì tự gỡ vì vùng minh họa thôi hiện video).
   useEffect(() => {
     if (videoOn) return;
-    videoAbortRef.current?.abort();
-    videoAbortRef.current = null;
+    for (const job of videoJobsRef.current) job.abort();
+    videoJobsRef.current.clear();
     setSeekingVideo(false);
   }, [videoOn]);
 
@@ -124,6 +128,7 @@ export function ChatScreen({ character }: { character: Character }) {
       if (busyRef.current) return;
       busyRef.current = true;
       const runId = ++runIdRef.current;
+      const sentAt = Date.now();
       const ac = new AbortController();
       abortRef.current = ac;
       const replyId = newId();
@@ -140,10 +145,13 @@ export function ChatScreen({ character }: { character: Character }) {
       ac.signal.addEventListener("abort", () => pacer.cancel(), { once: true });
 
       // AI Đạo diễn chạy song song với lời thoại: không chờ, không chặn; lỗi thì chỉ là không có ảnh.
+      // Lượt mới hủy đạo diễn của lượt trước (như Phase 3) nhưng KHÔNG hủy lượt tìm video của lượt trước: video tới
+      // muộn vẫn gắn vào đúng lượt của nó, không chiếm vùng minh họa của lượt mới.
       directorAbortRef.current?.abort();
-      videoAbortRef.current?.abort();
+      setSeekingVideo(false);
       const dac = new AbortController();
       directorAbortRef.current = dac;
+      const videoJob: { ac: AbortController | null } = { ac: null };
       let chatFailed = false;
       let markSpoken: () => void = () => {};
       const spoken = new Promise<void>((resolve) => (markSpoken = resolve));
@@ -159,25 +167,38 @@ export function ChatScreen({ character }: { character: Character }) {
           ),
         );
 
-      // Video (công tắc bật): đề bài do đạo diễn viết trong cùng lượt gọi → /api/video tìm và cắt đoạn (15–30 giây).
+      // Video (công tắc bật): đề bài do đạo diễn viết trong cùng lượt gọi → /api/video tìm và cắt đoạn.
+      // Hạn: video phải hiện chậm nhất VIDEO_DEADLINE_MS (50 giây) kể từ lúc gửi câu hỏi; quá hạn thì bỏ, giữ ảnh.
       const startVideo = (brief: SignedVideoBrief) => {
+        const deadline = sentAt + VIDEO_DEADLINE_MS;
+        const budgetMs = deadline - Date.now() - 1_000; // chừa 1 giây cho ảnh xem trước và hiển thị
+        if (budgetMs < 8_000) return;
         const vac = new AbortController();
-        videoAbortRef.current = vac;
-        dac.signal.addEventListener("abort", () => vac.abort(), { once: true });
-        setSeekingVideo(true);
+        videoJob.ac = vac;
+        videoJobsRef.current.add(vac);
+        if (runIdRef.current === runId) setSeekingVideo(true);
         void (async () => {
-          const clip = await requestVideo({ characterId: character.id, question, brief, signal: vac.signal });
+          const clip = await requestVideo({ characterId: character.id, question, brief, budgetMs, signal: vac.signal });
           if (!clip || vac.signal.aborted) return;
-          // Tải trước ảnh xem trước (chỉ ảnh, chưa tải trình phát); lỗi thì vẫn hiện thẻ video.
-          await preloadImage(thumbnailUrl(clip.videoId), "", "", vac.signal);
+          // Tải trước ảnh xem trước (chỉ ảnh, chưa tải trình phát), không để lố hạn; lỗi thì vẫn hiện thẻ video.
+          const left = deadline - Date.now() - 300;
+          if (left > 0) {
+            await Promise.race([
+              preloadImage(thumbnailUrl(clip.videoId), "", "", vac.signal),
+              new Promise<void>((resolve) => setTimeout(resolve, Math.min(left, 3_000))),
+            ]);
+          }
           await spoken;
           if (vac.signal.aborted || chatFailed) return;
           attach(clip);
           if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
+          // Video tới muộn (người dùng đã hỏi câu mới): gắn vào lượt cũ, có dấu "Có tư liệu", không đổi vùng minh họa.
+          else setLateVideos((prev) => new Set(prev).add(replyId));
         })()
           .catch(() => {})
           .finally(() => {
-            if (videoAbortRef.current === vac) setSeekingVideo(false);
+            videoJobsRef.current.delete(vac);
+            if (runIdRef.current === runId) setSeekingVideo(false);
           });
       };
 
@@ -236,6 +257,7 @@ export function ChatScreen({ character }: { character: Character }) {
         // Lượt chat lỗi hoặc bị hủy: bỏ luôn minh họa của lượt này.
         chatFailed = true;
         dac.abort();
+        videoJob.ac?.abort();
         if (runIdRef.current !== runId) return;
         const code = err instanceof ClientChatError ? err.code : "INTERRUPTED";
         if (code === "ABORTED") return;
@@ -293,11 +315,12 @@ export function ChatScreen({ character }: { character: Character }) {
     abortRef.current = null;
     directorAbortRef.current?.abort();
     directorAbortRef.current = null;
-    videoAbortRef.current?.abort();
-    videoAbortRef.current = null;
+    for (const job of videoJobsRef.current) job.abort();
+    videoJobsRef.current.clear();
     setSeeking(false);
     setSeekingVideo(false);
     setActiveMediaMsgId(null);
+    setLateVideos(new Set());
     busyRef.current = false;
     clearHistory(character.id);
     setMessages([]);
@@ -320,8 +343,20 @@ export function ChatScreen({ character }: { character: Character }) {
 
   // Vùng minh họa hiện tư liệu của lượt người dùng vừa bấm "Có tư liệu", nếu không thì của lượt gần nhất có tư liệu.
   // Công tắc video tắt: chỉ tính ảnh (như Phase 3). Bật: lượt có video thì hiện video (ảnh cùng lượt làm dự phòng).
-  const videoShown = (m: UiMessage) => (videoOn ? videoOf(m) : null);
+  // Video tới muộn (lateVideos) không tự hiện ở vùng minh họa: chỉ hiện khi người dùng bấm "Có tư liệu" của lượt đó.
+  const videoOfTurn = (m: UiMessage) => (videoOn ? videoOf(m) : null);
+  const videoShown = (m: UiMessage) => (lateVideos.has(m.id) ? null : videoOfTurn(m));
   const hasMedia = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoShown(m);
+  const hasMark = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoOfTurn(m);
+  const showMediaOf = (id: string) => {
+    setLateVideos((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setActiveMediaMsgId(id);
+  };
   const withMedia = messages.filter(hasMedia);
   const shownMsg =
     withMedia.find((m) => m.id === activeMediaMsgId) ?? (withMedia.length > 0 ? withMedia[withMedia.length - 1] : null);
@@ -431,10 +466,10 @@ export function ChatScreen({ character }: { character: Character }) {
                     text={m.text}
                     streaming={m.status === "streaming"}
                     broken={m.status === "error"}
-                    hasMedia={hasMedia(m)}
-                    mediaIsVideo={!!videoShown(m)}
+                    hasMedia={hasMark(m)}
+                    mediaIsVideo={!!videoOfTurn(m)}
                     mediaActive={shownMsg?.id === m.id}
-                    onShowMedia={() => setActiveMediaMsgId(m.id)}
+                    onShowMedia={() => showMediaOf(m.id)}
                   />
                 ),
               )}

@@ -473,7 +473,14 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
     o.shot.kind === "image" ? `ẢNH ${o.shot.topicId} / ${o.shot.mediaId}` : o.topicId ? `KHÔNG ẢNH (chủ đề ${o.topicId})` : "KHÔNG ẢNH";
   const extra = [
     `${(o.ms / 1000).toFixed(2).replace(".", ",")} s`,
-    o.source === "prefilter" ? "lọc sẵn" : o.source === "disabled" ? "đang tắt" : `${o.attempts} lần gọi`,
+    // Gọi thêm khi lần trước chậm quá 1,5 s hoặc lỗi (cơ chế từ Phase 3, như nhau dù công tắc video bật hay tắt).
+    o.source === "prefilter"
+      ? "lọc sẵn"
+      : o.source === "disabled"
+        ? "đang tắt"
+        : o.attempts > 1
+          ? `1 lần gọi + ${o.attempts - 1} lần gọi thêm (chậm quá 1,5 s hoặc lỗi)`
+          : `${o.attempts} lần gọi`,
     o.keyIndex ? `khóa #${o.keyIndex}` : "",
     o.model ? `model ${o.model}` : "",
     o.error ? `lỗi: ${o.error}` : "",

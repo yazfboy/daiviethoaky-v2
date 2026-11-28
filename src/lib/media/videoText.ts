@@ -69,6 +69,105 @@ export function hasPhrase(foldedText: string, phrase: string): boolean {
   return ` ${syllables(foldedText).join(" ")} `.includes(` ${p} `);
 }
 
+/** Các tên gọi của cùng một người (đã bỏ dấu), kể cả chính tên đó. */
+export function aliasesOf(name: string): string[] {
+  const n = syllables(name).join(" ");
+  return PERSON_ALIASES.find((g) => g.includes(n)) ?? [n];
+}
+
+/** Từ mượn hay gặp trong chú thích, vốn không có dấu: không tính khi đếm. */
+const LOANWORDS = new Set(["video", "clip", "youtube", "online", "tv", "mv", "vlog", "digital"]);
+
+/**
+ * Chữ tiếng Việt bị mất dấu (AI đôi khi trả "Doan phim hoat hinh ve Nguyen Trai…"). Câu tiếng Việt bình thường có
+ * 60–90% âm tiết mang dấu (kể cả đ, ă, â, ê, ô, ơ, ư); câu bị mất dấu thường dưới 15%. Câu ít âm tiết mang dấu một cách
+ * tự nhiên ("Di tích Lam Kinh") vẫn trên 25%. Không tính chữ viết tắt in hoa (HTV, VTV) và từ mượn (video, YouTube).
+ * Dưới 3 âm tiết thì không đủ căn cứ, coi như đủ dấu.
+ */
+export function lacksDiacritics(text: string): boolean {
+  let total = 0;
+  let marked = 0;
+  for (const w of text.normalize("NFC").match(/\p{L}+/gu) ?? []) {
+    if (w.length < 2 || (w.length <= 6 && w === w.toUpperCase()) || LOANWORDS.has(w.toLowerCase())) continue;
+    total++;
+    if (/[đĐ]/.test(w) || /[̀-ͯ]/.test(w.normalize("NFD"))) marked++;
+  }
+  return total >= 3 && marked / total < 0.25;
+}
+
+/**
+ * Trọng tâm của đề bài tìm video (nơi, sự kiện, người hay tác phẩm được hỏi), để luật cứng kiểm đoạn cắt có nhắc tới
+ * hay không. Lấy các cụm tên riêng viết hoa trong câu tìm, bỏ tên của nhân vật đang trò chuyện (và tên gọi khác của
+ * họ), bỏ từ viết hoa đứng một mình ("quân Thanh") và cụm chung chung ("Việt Nam", "Thăng Long"). Cụm 2–3 âm tiết giữ
+ * nguyên; cụm dài hơn (vd "Ngọc Hồi Đống Đa") tách thành từng cặp. Mỗi phần tử là một nhóm cách gọi tương đương
+ * (đã bỏ dấu). Rỗng khi câu tìm không có tên riêng nào ngoài nhân vật: khi đó chỉ dựa vào bước kiểm định của AI.
+ */
+export function focusTerms(query: string, characterName: string): string[][] {
+  const own = aliasesOf(characterName).map((a) => a.split(" "));
+  const runs: string[][] = [];
+  let cur: string[] = [];
+  for (const w of query.normalize("NFC").split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    if (/^\p{Lu}/u.test(w)) cur.push(syllables(w).join(" "));
+    else if (cur.length) {
+      runs.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length) runs.push(cur);
+
+  const out: string[][] = [];
+  const seen = new Set<string>();
+  const add = (words: string[]) => {
+    const phrase = words.join(" ");
+    if (seen.has(phrase) || (words.length === 2 && GENERIC_PAIRS.has(words.join("_")))) return;
+    seen.add(phrase);
+    out.push(PERSON_ALIASES.find((g) => g.includes(phrase)) ?? [phrase]);
+  };
+  for (const run of runs) {
+    // Cắt bỏ tên nhân vật đang trò chuyện ở bất kỳ vị trí nào trong cụm viết hoa.
+    const segments: string[][] = [];
+    let seg: string[] = [];
+    for (let i = 0; i < run.length; ) {
+      const name = own.find((a) => a.every((t, j) => run.at(i + j) === t));
+      if (name) {
+        if (seg.length) segments.push(seg);
+        seg = [];
+        i += name.length;
+      } else {
+        seg.push(run.at(i)!);
+        i++;
+      }
+    }
+    if (seg.length) segments.push(seg);
+    for (const s of segments) {
+      if (s.length < 2) continue;
+      if (s.length <= 3) {
+        add(s);
+        continue;
+      }
+      // Cụm dài: tách từng cặp; cụm lẻ thì cặp cuối nhận thêm âm tiết thừa.
+      for (let i = 0; s.length - i >= 2; ) {
+        const take = s.length - i === 3 ? 3 : 2;
+        add(s.slice(i, i + take));
+        i += take;
+      }
+    }
+  }
+  return out;
+}
+
+/** Văn bản có nhắc ít nhất một cách gọi trong các nhóm trọng tâm không (không có nhóm nào thì coi như có). */
+export function mentionsAny(text: string, groups: string[][]): boolean {
+  if (groups.length === 0) return true;
+  const t = ` ${syllables(text).join(" ")} `;
+  return groups.some((g) =>
+    g.some((p) => {
+      const f = syllables(p).join(" ");
+      return f.length > 0 && t.includes(` ${f} `);
+    }),
+  );
+}
+
 export interface SearchDoc {
   title: string;
   text: string;

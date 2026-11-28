@@ -18,10 +18,14 @@ export interface CacheEntry {
   reason: string;
   /** Phiên bản chỉ mục lúc ghi (dùng cho kết quả "không tìm được": chỉ mục đổi thì tìm lại). */
   indexVersion?: string;
+  /** Phiên bản luật kiểm định lúc ghi: luật đổi (vd thêm kiểm trọng tâm, kiểm dấu chú thích) thì kết quả cũ bỏ đi. */
+  rules?: number;
 }
 
 export const POSITIVE_TTL_MS = 30 * 86_400_000;
 export const NEGATIVE_TTL_MS = 12 * 3_600_000;
+/** Tăng mỗi khi luật cắt / kiểm định đổi. 2: kiểm đúng trọng tâm câu hỏi, chú thích phải đủ dấu tiếng Việt. */
+export const CACHE_RULES_VERSION = 2;
 
 /**
  * Khóa đệm: nhân vật (giới hạn thời kỳ khác nhau) + mã chủ đề trong kho nếu câu hỏi khớp một chủ đề (ổn định dù mỗi lần
@@ -53,7 +57,7 @@ export class VideoCutCache {
   }
 
   private fresh(e: CacheEntry): boolean {
-    return this.now() - e.at < (e.clip ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS);
+    return e.rules === CACHE_RULES_VERSION && this.now() - e.at < (e.clip ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS);
   }
 
   get(key: string): CacheEntry | undefined {
@@ -67,7 +71,7 @@ export class VideoCutCache {
   }
 
   set(key: string, clip: VideoClip | null, reason: string, indexVersion?: string): void {
-    this.map.set(key, { at: this.now(), clip, reason, ...(indexVersion !== undefined ? { indexVersion } : {}) });
+    this.map.set(key, { at: this.now(), clip, reason, rules: CACHE_RULES_VERSION, ...(indexVersion !== undefined ? { indexVersion } : {}) });
     this.scheduleSave();
   }
 

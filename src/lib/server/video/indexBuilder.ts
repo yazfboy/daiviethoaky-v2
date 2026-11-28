@@ -255,7 +255,14 @@ export async function buildVideoIndex(opts: {
       const items = await fetchRss(channelId, fetchImpl);
       let n = 0;
       for (const it of items) {
-        if (byId.has(it.id) || !looksHistorical(it.title, it.description)) continue;
+        const known = byId.get(it.id);
+        if (known) {
+          // Video vẫn còn trên RSS: làm mới thông tin (tính lại hạn 30 ngày).
+          byId.set(it.id, { ...known, title: it.title, description: it.description, fetchedAt: nowIso });
+          refreshed++;
+          continue;
+        }
+        if (!looksHistorical(it.title, it.description)) continue;
         byId.set(it.id, { ...it, channelId, channel: cfg.name, durationSec: null, embeddable: null, fetchedAt: nowIso });
         n++;
       }
@@ -334,6 +341,33 @@ export async function buildVideoIndex(opts: {
       stoppedByQuota = true;
       log(`  DỪNG: ${err.message}. Phần đã đọc vẫn được lưu; chạy lại sau khi hạn mức đặt lại (0 giờ giờ Thái Bình Dương).`);
     }
+  }
+
+  // Chế độ không khóa (rss, seed): làm mới mục sắp quá hạn 30 ngày qua oEmbed (không tốn quota, không cần khóa).
+  // Còn và cho nhúng → làm mới; còn nhưng chặn nhúng → làm mới, đánh dấu không cho nhúng; đã gỡ / riêng tư → bỏ.
+  if (opts.mode === "rss" || opts.mode === "seed") {
+    let ok = 0;
+    let gone = 0;
+    for (const v of [...byId.values()]) {
+      if (now - Date.parse(v.fetchedAt) <= REFRESH_AFTER_DAYS * DAY_MS) continue;
+      const res = await fetchImpl(
+        `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${v.id}`)}`,
+        { headers: { "User-Agent": UA } },
+      ).catch(() => null);
+      if (!res) continue; // lỗi mạng: để lần sau
+      if (res.status === 400 || res.status === 404) {
+        byId.delete(v.id);
+        gone++;
+        continue;
+      }
+      if (!res.ok && res.status !== 401 && res.status !== 403) continue;
+      const o = res.ok ? ((await res.json().catch(() => ({}))) as { title?: string }) : {};
+      byId.set(v.id, { ...v, title: o.title ? clip(o.title, 300) : v.title, embeddable: res.ok, fetchedAt: nowIso });
+      ok++;
+    }
+    refreshed += ok;
+    removed += gone;
+    if (ok || gone) log(`  oEmbed: làm mới ${ok} mục, bỏ ${gone} mục đã gỡ / riêng tư`);
   }
 
   // Bỏ mục quá hạn 30 ngày chưa được làm mới (điều khoản YouTube API).

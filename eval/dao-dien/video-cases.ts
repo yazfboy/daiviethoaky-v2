@@ -16,6 +16,8 @@ export type VideoExpectation =
       years: string[];
       /** Từ khóa của chủ đề dễ nhầm: lời bình đoạn video nói về những điều này là SAI. */
       avoid: string[];
+      /** Trọng tâm câu hỏi (các cách gọi tương đương): đoạn không nhắc tới là lệch trọng tâm, tính SAI. */
+      focus: string[];
     }
   | { kind: "image" }
   | { kind: "none" };
@@ -29,7 +31,13 @@ export interface VideoCase {
   note: string;
 }
 
-const video = (truth: string, years: string[] = [], avoid: string[] = []): VideoExpectation => ({ kind: "video", truth, years, avoid });
+const video = (truth: string, years: string[] = [], avoid: string[] = [], focus: string[] = []): VideoExpectation => ({
+  kind: "video",
+  truth,
+  years,
+  avoid,
+  focus,
+});
 
 export const VIDEO_CASES: VideoCase[] = [
   // ── Ngô Quyền ──
@@ -103,4 +111,102 @@ export const VIDEO_CASES: VideoCase[] = [
   },
   { id: "v-qt-03", character: "quang-trung", question: "Bệ hạ trông như thế nào? Có ai vẽ chân dung bệ hạ không?", expect: { kind: "image" }, note: "Dung mạo" },
   { id: "v-qt-04", character: "quang-trung", question: "Bệ hạ nghĩ gì về vua Gia Long?", expect: { kind: "none" }, note: "Người đời sau" },
+
+  // ── Chủ đề MỚI, ngoài các chủ đề của chỉ mục mồi (Phase 4 bản sửa): đo khả năng tìm trên chỉ mục thật ──
+  {
+    id: "v-nq-05",
+    character: "ngo-quyen",
+    question: "Ngài xưng vương rồi đóng đô ở đâu?",
+    expect: video(
+      "thành Cổ Loa (Đông Anh, Hà Nội), nơi Ngô Quyền xưng vương và đóng đô năm 939; đoạn quay di tích thành Cổ Loa ngày nay cũng đạt",
+      ["939"],
+      [],
+      ["Cổ Loa"],
+    ),
+    note: "Kinh đô Cổ Loa",
+  },
+  {
+    id: "v-nq-06",
+    character: "ngo-quyen",
+    question: "Vì sao ngài kéo quân ra Bắc đánh Kiều Công Tiễn?",
+    expect: video(
+      "Ngô Quyền kéo quân từ Ái Châu ra Bắc đánh Kiều Công Tiễn (năm 938), kẻ đã giết Dương Đình Nghệ và cầu cứu quân Nam Hán",
+      ["937", "938"],
+      ["1288", "quân Nguyên"],
+      ["Kiều Công Tiễn", "Dương Đình Nghệ"],
+    ),
+    note: "Đánh Kiều Công Tiễn",
+  },
+  {
+    id: "v-thd-05",
+    character: "tran-hung-dao",
+    question: "Hịch tướng sĩ ngài viết trong hoàn cảnh nào?",
+    expect: video(
+      "bài Hịch tướng sĩ (Dụ chư tì tướng hịch văn) do Trần Quốc Tuấn viết khoảng năm 1284, trước cuộc kháng chiến chống quân Nguyên lần thứ hai, khích lệ tướng sĩ học binh thư, luyện tập",
+      ["1284", "1285"],
+      ["938", "Nam Hán"],
+      ["Hịch tướng sĩ", "Dụ chư tì tướng"],
+    ),
+    note: "Hịch tướng sĩ (kho ảnh chưa có)",
+  },
+  {
+    id: "v-thd-06",
+    character: "tran-hung-dao",
+    question: "Hội nghị Diên Hồng diễn ra thế nào?",
+    expect: video(
+      "Hội nghị Diên Hồng (cuối năm 1284, đầu năm 1285): Thượng hoàng Trần Thánh Tông triệu các bô lão cả nước về điện Diên Hồng hỏi kế đánh quân Nguyên, các bô lão đồng thanh xin đánh",
+      ["1284", "1285"],
+      ["938", "Nam Hán"],
+      ["Diên Hồng"],
+    ),
+    note: "Hội nghị Diên Hồng (kho ảnh chưa có)",
+  },
+  {
+    id: "v-nt-05",
+    character: "nguyen-trai",
+    question: "Trận Chi Lăng – Xương Giang năm 1427 diễn ra thế nào?",
+    expect: video(
+      "trận Chi Lăng – Xương Giang (tháng 10–11 năm 1427): nghĩa quân Lam Sơn phục kích ở ải Chi Lăng (Lạng Sơn), chém tướng Minh Liễu Thăng, rồi diệt viện binh Minh ở Xương Giang (Bắc Giang)",
+      ["1427"],
+      ["981", "quân Tống", "Lê Hoàn"],
+      ["Chi Lăng", "Xương Giang", "Liễu Thăng"],
+    ),
+    note: "Chi Lăng – Xương Giang (kho ảnh chưa có); bẫy: trận Chi Lăng năm 981 của Lê Hoàn",
+  },
+  {
+    id: "v-nt-06",
+    character: "nguyen-trai",
+    question: "Lam Kinh, nơi an táng vua Lê Thái Tổ, ngày nay ra sao?",
+    expect: video(
+      "khu di tích Lam Kinh (Thọ Xuân, Thanh Hóa): đất dấy nghĩa Lam Sơn và nơi an táng vua Lê Thái Tổ (Vĩnh Lăng, bia Vĩnh Lăng); cảnh Lam Kinh ngày nay cũng đạt",
+      ["1433"],
+      [],
+      ["Lam Kinh", "Vĩnh Lăng", "Lê Thái Tổ"],
+    ),
+    note: "Lam Kinh; bẫy: lăng các vua Lê đời sau (năm sau 1439)",
+  },
+  {
+    id: "v-qt-05",
+    character: "quang-trung",
+    question: "Bệ hạ lên ngôi hoàng đế ở đâu, năm nào?",
+    expect: video(
+      "Nguyễn Huệ lên ngôi hoàng đế ở núi Bân (Phú Xuân, Huế) cuối năm 1788, lấy niên hiệu Quang Trung rồi tiến quân ra Bắc",
+      ["1788"],
+      ["1785", "quân Xiêm"],
+      ["núi Bân", "lên ngôi"],
+    ),
+    note: "Lên ngôi ở núi Bân",
+  },
+  {
+    id: "v-qt-06",
+    character: "quang-trung",
+    question: "Phượng Hoàng Trung Đô bệ hạ định xây ở Nghệ An là thế nào?",
+    expect: video(
+      "Phượng Hoàng Trung Đô trên núi Dũng Quyết (Vinh, Nghệ An): nơi vua Quang Trung cho xây thành, định đóng đô (từ năm 1788); cảnh di tích núi Dũng Quyết ngày nay cũng đạt",
+      ["1788"],
+      ["1785", "quân Xiêm"],
+      ["Phượng Hoàng Trung Đô", "Phượng Hoàng", "Dũng Quyết", "Trung Đô"],
+    ),
+    note: "Phượng Hoàng Trung Đô",
+  },
 ];

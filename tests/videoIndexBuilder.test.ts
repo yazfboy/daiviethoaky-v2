@@ -113,9 +113,20 @@ describe("dựng chỉ mục", () => {
       ],
     };
     writeFileSync(file, JSON.stringify(old));
-    await buildVideoIndex({ mode: "rss", file, fetchImpl: async () => new Response("<feed></feed>", { status: 200 }) });
+    // Chế độ không khóa: làm mới qua oEmbed; video đã gỡ (oEmbed 404) thì bỏ.
+    const feed = async (url: string | URL | Request) =>
+      String(url).includes("oembed") ? new Response("", { status: 404 }) : new Response("<feed></feed>", { status: 200 });
+    await buildVideoIndex({ mode: "rss", file, fetchImpl: feed });
     const data = JSON.parse(readFileSync(file, "utf8")) as VideoIndexFile;
     expect(data.videos.find((v) => v.id === "cu123456789")).toBeUndefined();
+    // Video còn (oEmbed 200): làm mới, tính lại hạn 30 ngày.
+    writeFileSync(file, JSON.stringify(old));
+    const alive = async (url: string | URL | Request) =>
+      String(url).includes("oembed") ? Response.json({ title: "Lễ hội mới" }) : new Response("<feed></feed>", { status: 200 });
+    await buildVideoIndex({ mode: "rss", file, fetchImpl: alive });
+    const kept = (JSON.parse(readFileSync(file, "utf8")) as VideoIndexFile).videos.find((v) => v.id === "cu123456789");
+    expect(kept?.title).toBe("Lễ hội mới");
+    expect(Date.now() - Date.parse(kept!.fetchedAt)).toBeLessThan(60_000);
   });
 
   it("chế độ update thiếu khóa thì báo lỗi rõ ràng", async () => {

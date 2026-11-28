@@ -3,7 +3,7 @@ import "server-only";
 import { GoogleGenAI, MediaResolution, ThinkingLevel, Type } from "@google/genai";
 import { formatClock, MAX_CLIP_SEC, MIN_CLIP_SEC, parseClock, VIDEO_NATURES } from "@/lib/media/video";
 import type { VideoNature } from "@/lib/media/types";
-import { hasPhrase, syllables } from "@/lib/media/videoText";
+import { hasPhrase, mentionsAny, syllables } from "@/lib/media/videoText";
 import type { VideoBrief } from "@/lib/videoProtocol";
 import { classifyError } from "@/lib/server/chatStream";
 import { KeyPool, parseKeys, type PoolKey } from "@/lib/server/keyPool";
@@ -123,7 +123,10 @@ export function getVideoKeyPool(model: string = getVideoModel()): KeyPool {
 class AttemptTimeout extends Error {}
 
 export interface CallStats {
+  /** Tổng số lần gửi yêu cầu tới AI, kể cả lần thử lại. */
   calls: number;
+  /** Số lần thử lại do khóa hoặc model lỗi, quá giờ (lần gửi thứ 2 trở đi của cùng một việc cắt hay kiểm định). */
+  retries: number;
   promptTokens: number;
   errors: string[];
   /** Khóa bị từ chối (401/403) trong lượt: không dùng lại ở lần gọi sau, với model nào cũng vậy. */
@@ -131,7 +134,7 @@ export interface CallStats {
 }
 
 export function newCallStats(): CallStats {
-  return { calls: 0, promptTokens: 0, errors: [], deadKeys: new Set() };
+  return { calls: 0, retries: 0, promptTokens: 0, errors: [], deadKeys: new Set() };
 }
 
 /**
@@ -169,6 +172,7 @@ export async function callVideoModel(
     return undefined;
   };
   let useFallback = false;
+  let sent = 0;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (opts.signal?.aborted) return null;
     const remaining = opts.deadline !== undefined ? opts.deadline - Date.now() : Infinity;
@@ -186,6 +190,7 @@ export async function callVideoModel(
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
     opts.stats.calls++;
+    if (++sent > 1) opts.stats.retries++;
     try {
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
@@ -254,6 +259,7 @@ export function buildCutPrompt(ctx: CutContext): string {
     `Video kèm theo: "${ctx.video.title}" của kênh ${ctx.video.channel}${dur}.`,
     "",
     `Nhiệm vụ: tìm MỘT đoạn liên tục dài ${MIN_CLIP_SEC}–${MAX_CLIP_SEC} giây trong video mà lời bình và hình ảnh ĐỀU nói chủ yếu về đúng nội dung cần minh họa, đúng thời kỳ.`,
+    "- Đoạn phải đúng trọng tâm câu hỏi: đúng nơi, sự kiện, người hoặc tác phẩm được hỏi. Không chọn đoạn chỉ cùng thời kỳ hay cùng nhân vật nhưng nói việc khác (vd hỏi về Vạn Kiếp thì không chọn đoạn kể trận Bạch Đằng).",
     "- Không chọn đoạn chỉ nhắc lướt qua nội dung đó rồi nói sang việc khác.",
     "- Không chọn đoạn nói về sự kiện cùng tên ở thời kỳ khác.",
     "- Không chọn phần mở đầu chương trình, quảng cáo, phỏng vấn lạc đề.",
@@ -329,15 +335,18 @@ export interface VerifyContext extends CutContext {
 export function buildVerifyPrompt(ctx: VerifyContext): string {
   return [
     `Đây là đoạn trích từ ${formatClock(ctx.clip.start)} tới ${formatClock(ctx.clip.end)} của video "${ctx.video.title}" (kênh ${ctx.video.channel}).`,
-    `Đoạn này được chọn để minh họa: ${briefLine(ctx.brief)}, cho người dùng đang trò chuyện với ${ctx.characterName} (nhân vật chỉ biết những việc tới năm ${ctx.presentYear}). ${avoidLine(ctx.brief, ctx.presentYear)}`,
-    "Chỉ dựa vào lời bình nghe được và hình thấy được TRONG ĐOẠN NÀY, trả lời:",
+    `Người dùng đang trò chuyện với ${ctx.characterName} (nhân vật chỉ biết những việc tới năm ${ctx.presentYear}) và hỏi: "${ctx.question.slice(0, 400)}"`,
+    `Đoạn này được chọn để minh họa: ${briefLine(ctx.brief)}. ${avoidLine(ctx.brief, ctx.presentYear)}`,
+    "Chỉ dựa vào lời bình nghe được và hình thấy được TRONG ĐOẠN NÀY, trả lời (mọi chữ viết bằng tiếng Việt có đủ dấu):",
     "- heard: tóm ý lời bình, tối đa 60 chữ.",
     "- seen: tả hình ảnh, tối đa 40 chữ.",
     '- years: các năm được nhắc tới trong lời bình hoặc chữ trên hình, dạng số (vd "1288"); không có thì rỗng.',
+    "- askedAbout: điều câu hỏi hỏi tới, tức trọng tâm câu hỏi (một nơi, một sự kiện, một người hoặc một tác phẩm cụ thể), một cụm ngắn.",
     "- mainSubject: chủ đề chính của đoạn (chiếm phần lớn thời lượng).",
-    "- matches: true nếu chủ đề chính của đoạn đúng là nội dung cần minh họa và đoạn không nói về một thời kỳ hay sự kiện khác. Đoạn KHÔNG cần nhắc năm, KHÔNG cần chứa mọi chi tiết của nội dung cần minh họa. false nếu chủ đề chính là việc khác, thời kỳ khác, hoặc nội dung cần minh họa chỉ được nhắc lướt.",
+    "- sameFocus: true nếu chủ đề chính của đoạn đúng là askedAbout (cùng nơi, cùng sự kiện, cùng người hoặc cùng tác phẩm). false nếu đoạn chỉ cùng thời kỳ hay cùng nhân vật nhưng nói việc khác; ví dụ hỏi về Vạn Kiếp mà đoạn kể trận Bạch Đằng thì false.",
+    "- matches: true nếu sameFocus là true, chủ đề chính đúng là nội dung cần minh họa và đoạn không nói về một thời kỳ hay sự kiện khác. Đoạn KHÔNG cần nhắc năm, KHÔNG cần chứa mọi chi tiết của nội dung cần minh họa. false nếu chủ đề chính là việc khác, thời kỳ khác, hoặc nội dung cần minh họa chỉ được nhắc lướt.",
     "- nature: tu-lieu (hình quay di tích, hiện vật, lễ hội ngày nay), phim-tai-lieu (phỏng vấn, sơ đồ, lời bình xen cảnh), dung-lai (có diễn viên, phim truyện, cảnh dựng, sân khấu tái hiện), hoat-hinh (phim hoạt hình, đồ họa chuyển động). Đoạn có cảnh dựng lại thì chọn dung-lai; có hoạt hình thì chọn hoat-hinh.",
-    '- caption: một câu tiếng Việt, tối đa 35 chữ, nói đoạn này cho thấy gì; chỉ dùng điều nghe, thấy được; cảnh quay ngày nay thì nói rõ "ngày nay"; không thêm sự kiện nằm ngoài đoạn.',
+    '- caption: một câu tiếng Việt CÓ ĐỦ DẤU (viết "Đoạn phim tái hiện…", không viết "Doan phim tai hien…"), tối đa 35 chữ, nói đoạn này cho thấy gì; chỉ dùng điều nghe, thấy được; cảnh quay ngày nay thì nói rõ "ngày nay"; không thêm sự kiện nằm ngoài đoạn.',
   ].join("\n");
 }
 
@@ -347,20 +356,26 @@ export const VERIFY_SCHEMA = {
     heard: { type: Type.STRING },
     seen: { type: Type.STRING },
     years: { type: Type.ARRAY, items: { type: Type.STRING } },
+    askedAbout: { type: Type.STRING },
     mainSubject: { type: Type.STRING },
+    sameFocus: { type: Type.BOOLEAN },
     matches: { type: Type.BOOLEAN },
     nature: { type: Type.STRING, enum: [...VIDEO_NATURES] },
     caption: { type: Type.STRING },
   },
-  required: ["heard", "seen", "years", "mainSubject", "matches", "nature", "caption"],
-  propertyOrdering: ["heard", "seen", "years", "mainSubject", "matches", "nature", "caption"],
+  required: ["heard", "seen", "years", "askedAbout", "mainSubject", "sameFocus", "matches", "nature", "caption"],
+  propertyOrdering: ["heard", "seen", "years", "askedAbout", "mainSubject", "sameFocus", "matches", "nature", "caption"],
 };
 
 export interface VerifyResult {
   heard: string;
   seen: string;
   years: number[];
+  /** Trọng tâm câu hỏi theo AI kiểm định (nơi, sự kiện, người, tác phẩm). */
+  askedAbout: string;
   mainSubject: string;
+  /** Chủ đề chính của đoạn đúng là trọng tâm câu hỏi (không chỉ cùng thời kỳ). */
+  sameFocus: boolean;
   matches: boolean;
   nature: VideoNature;
   caption: string;
@@ -376,7 +391,7 @@ export function parseVerify(raw: string): VerifyResult | null {
   if (!d || typeof d !== "object") return null;
   const r = d as Record<string, unknown>;
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
-  if (typeof r.matches !== "boolean" || !VIDEO_NATURES.includes(r.nature as VideoNature)) return null;
+  if (typeof r.matches !== "boolean" || typeof r.sameFocus !== "boolean" || !VIDEO_NATURES.includes(r.nature as VideoNature)) return null;
   const caption = str(r.caption, 300);
   if (!caption) return null;
   const years = Array.isArray(r.years)
@@ -389,7 +404,9 @@ export function parseVerify(raw: string): VerifyResult | null {
     heard: str(r.heard, 600),
     seen: str(r.seen, 400),
     years,
+    askedAbout: str(r.askedAbout, 200),
     mainSubject: str(r.mainSubject, 200),
+    sameFocus: r.sameFocus,
     matches: r.matches,
     nature: r.nature as VideoNature,
     caption,
@@ -400,11 +417,23 @@ export function parseVerify(raw: string): VerifyResult | null {
 const MODERN_YEAR = 1900;
 
 /**
- * Luật cứng sau bước kiểm định (không tin hoàn toàn vào AI): đoạn phải được xác nhận đúng chủ đề, lời bình
+ * Luật cứng sau bước kiểm định (không tin hoàn toàn vào AI): đoạn phải được xác nhận đúng chủ đề và đúng trọng tâm
+ * câu hỏi, có nhắc tới trọng tâm của đề bài (focus: các nhóm tên riêng từ focusTerms, rỗng thì bỏ qua), lời bình
  * không nói về điều cần tránh, không nhắc năm đời sau của nhân vật (trừ năm thời nay).
  */
-export function checkVerified(v: VerifyResult, brief: VideoBrief, presentYear: number): { ok: boolean; reason: string } {
+export function checkVerified(
+  v: VerifyResult,
+  brief: VideoBrief,
+  presentYear: number,
+  focus: string[][] = [],
+): { ok: boolean; reason: string } {
   if (!v.matches) return { ok: false, reason: `kiểm định: không khớp (${v.mainSubject || "không rõ chủ đề"})` };
+  if (!v.sameFocus) {
+    return { ok: false, reason: `kiểm định: lệch trọng tâm (hỏi "${v.askedAbout || "?"}", đoạn nói về "${v.mainSubject || "?"}")` };
+  }
+  if (!mentionsAny(`${v.heard} ${v.seen} ${v.mainSubject} ${v.caption}`, focus)) {
+    return { ok: false, reason: `lệch trọng tâm: đoạn không nhắc ${focus.map((g) => `"${g[0]}"`).join(" / ")} (nói về "${v.mainSubject || "?"}")` };
+  }
   const said = syllables(`${v.heard} ${v.mainSubject}`).join(" ");
   const hit = brief.avoid.find((a) => hasPhrase(said, a));
   if (hit) return { ok: false, reason: `lời bình nhắc "${hit}" (cần tránh)` };

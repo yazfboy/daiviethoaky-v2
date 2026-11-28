@@ -1,8 +1,9 @@
 import "server-only";
 
 import { getCharacter } from "@/lib/characters";
-import { PRESENT_YEAR } from "@/lib/media/catalog";
+import { PRESENT_YEAR, TOPICS } from "@/lib/media/catalog";
 import { formatClock } from "@/lib/media/video";
+import { focusTerms, lacksDiacritics, syllables } from "@/lib/media/videoText";
 import type { VideoClip } from "@/lib/media/types";
 import type { VideoBrief } from "@/lib/videoProtocol";
 import type { KeyPool } from "@/lib/server/keyPool";
@@ -31,9 +32,11 @@ import {
 //   1. Bộ nhớ đệm: đề bài đã có kết quả thì trả ngay (không gọi AI).
 //   2. Tìm trong chỉ mục kênh chính chủ (không gọi YouTube API, không gọi AI) → tối đa 5 video ứng viên.
 //   3. Với tối đa 2 video tốt nhất: kiểm video còn tồn tại / cho nhúng (oEmbed, không tốn quota) → AI xem cả video
-//      và cắt một đoạn 15–90 giây → AI xem riêng đoạn đó để kiểm định → luật cứng trong code.
-//      Đoạn đầu tiên qua hết các bước thì dùng.
+//      và cắt một đoạn 15–90 giây → AI xem riêng đoạn đó để kiểm định (đúng chủ đề, đúng thời kỳ, đúng trọng tâm câu
+//      hỏi) → luật cứng trong code (có nhắc trọng tâm của đề bài, không nhắc điều cần tránh hay năm đời sau,
+//      chú thích đủ dấu tiếng Việt). Đoạn đầu tiên qua hết các bước thì dùng.
 //   4. Không đoạn nào đạt: trả null (trình duyệt giữ ảnh như Phase 3 nếu có).
+// Mỗi video thử tối đa 2 lần gọi AI (cắt + kiểm định), không kể lần thử lại khi khóa hoặc model lỗi.
 // Mọi lỗi đều thành "không có video"; lời thoại không bị ảnh hưởng (chạy ở endpoint riêng).
 
 export function isVideoEnabled(): boolean {
@@ -92,7 +95,10 @@ export interface FindClipOutcome {
   reason: string;
   source: "cache" | "ai" | "disabled" | "no-index" | "no-candidate" | "error";
   ms: number;
+  /** Tổng số lần gửi yêu cầu tới AI, kể cả lần thử lại. */
   aiCalls: number;
+  /** Trong aiCalls, số lần thử lại do khóa hoặc model lỗi, quá giờ. */
+  retries: number;
   promptTokens: number;
   /** Mã các video đã cho AI xem. */
   tried: string[];
@@ -111,6 +117,7 @@ export async function findVideoClip(opts: FindClipOptions): Promise<FindClipOutc
     ...o,
     ms: Date.now() - t0,
     aiCalls: stats.calls,
+    retries: stats.retries,
     promptTokens: stats.promptTokens,
     tried,
     errors: stats.errors,
@@ -151,6 +158,8 @@ export async function findVideoClip(opts: FindClipOptions): Promise<FindClipOutc
   // Cắt một video 15 phút thường mất 8–15 giây; quá 20 giây coi như treo, đổi khóa thử lại.
   const cutTimeoutMs = opts.cutTimeoutMs ?? 20_000;
   const verifyTimeoutMs = opts.verifyTimeoutMs ?? 12_000;
+  // Trọng tâm của đề bài (tên nơi, sự kiện, người được hỏi): đoạn cắt phải nhắc tới, không chỉ cùng thời kỳ.
+  const focus = focusTerms(opts.brief.query, name);
   let hadInfraError = false;
 
   for (const { video } of candidates) {
@@ -221,9 +230,14 @@ export async function findVideoClip(opts: FindClipOptions): Promise<FindClipOutc
       steps.push(`${video.id} ${span}: kiểm định trả dữ liệu sai`);
       continue;
     }
-    const check = checkVerified(verdict, opts.brief, present);
+    const check = checkVerified(verdict, opts.brief, present, focus);
     if (!check.ok) {
       steps.push(`${video.id} ${span}: ${check.reason}`);
+      continue;
+    }
+    const caption = pickCaption(verdict, opts.brief.topicId);
+    if (!caption) {
+      steps.push(`${video.id} ${span}: chú thích AI viết bị mất dấu, không sửa được`);
       continue;
     }
 
@@ -233,12 +247,12 @@ export async function findVideoClip(opts: FindClipOptions): Promise<FindClipOutc
       start: range.start,
       end: range.end,
       nature: verdict.nature,
-      caption: verdict.caption,
+      caption: caption.text,
       channel: video.channel,
       title: video.title,
       embeddable,
     };
-    const reason = `${video.id} ${span} · ${verdict.mainSubject}`;
+    const reason = `${video.id} ${span} · ${verdict.mainSubject}${caption.fixed ? " · chú thích AI mất dấu, đã thay" : ""}`;
     cache.set(key, clip, reason);
     return done({ clip, reason, source: "ai", model, verifyModel });
   }
@@ -251,6 +265,28 @@ export async function findVideoClip(opts: FindClipOptions): Promise<FindClipOutc
   return done({ clip: null, reason, source: hadInfraError && tried.length > 0 ? "error" : "ai", model, verifyModel });
 }
 
+const asSentence = (s: string) => {
+  const t = s.charAt(0).toUpperCase() + s.slice(1);
+  return /[.!?…]$/.test(t) ? t : `${t}.`;
+};
+
+/**
+ * Chú thích hiện cho người dùng phải đủ dấu tiếng Việt. AI đôi khi trả chữ không dấu: khi đó thay bằng chủ đề chính
+ * AI vừa nêu (nếu đủ dấu và đủ dài), hoặc tên chủ đề trong kho ảnh (do người viết). Không sửa được thì trả null để
+ * bỏ video đó. Không gọi thêm AI (mỗi video chỉ 1 lần cắt + 1 lần kiểm định).
+ */
+export function pickCaption(
+  v: { caption: string; mainSubject: string },
+  topicId?: string,
+): { text: string; fixed: boolean } | null {
+  if (!lacksDiacritics(v.caption)) return { text: v.caption, fixed: false };
+  const subject = v.mainSubject.trim();
+  if (syllables(subject).length >= 3 && !lacksDiacritics(subject)) return { text: asSentence(subject), fixed: true };
+  const topic = topicId ? TOPICS.find((t) => t.id === topicId) : undefined;
+  if (topic) return { text: `Đoạn video về chủ đề: ${asSentence(topic.title)}`, fixed: true };
+  return null;
+}
+
 /** Một dòng log cho QA soát từng lượt tìm video. Không ghi khóa, chỉ trích ngắn câu hỏi. */
 export function formatVideoLog(characterId: string, question: string, brief: VideoBrief, o: FindClipOutcome): string {
   const q = question.replace(/\s+/g, " ").trim();
@@ -260,7 +296,9 @@ export function formatVideoLog(characterId: string, question: string, brief: Vid
     : "KHÔNG VIDEO";
   const extra = [
     `${(o.ms / 1000).toFixed(1).replace(".", ",")} s`,
-    o.source === "cache" ? "bộ nhớ đệm" : `${o.aiCalls} lần gọi AI`,
+    o.source === "cache"
+      ? "bộ nhớ đệm, 0 lần gọi AI"
+      : `${o.aiCalls - o.retries} lần gọi AI${o.retries ? ` + ${o.retries} lần thử lại do khóa hoặc model lỗi` : ""}`,
     o.promptTokens ? `${Math.round(o.promptTokens / 1000)}k token` : "",
     o.model && o.aiCalls ? `model cắt ${o.model}${o.verifyModel ? `, kiểm định ${o.verifyModel}` : ""}` : "",
     o.errors.length ? `lỗi: ${o.errors.join(", ")}` : "",

@@ -5,6 +5,7 @@ import { getCharacter } from "@/lib/characters";
 import type { ChatTurn } from "@/lib/chatProtocol";
 import { PRESENT_YEAR } from "@/lib/media/catalog";
 import { formatClock, watchUrl } from "@/lib/media/video";
+import { focusTerms, lacksDiacritics } from "@/lib/media/videoText";
 import type { VideoClip } from "@/lib/media/types";
 import { decideShot, getDirectorModel, type DirectorOutcome } from "@/lib/server/director";
 import { checkEmbed, findVideoClip, type FindClipOutcome } from "@/lib/server/video/pipeline";
@@ -44,6 +45,9 @@ interface Judge {
   infra?: boolean;
   reason: string;
   heard: string;
+  /** Số phiếu khớp / tổng phiếu (phiếu chia 2/3 hoặc 1/3 thì cần người đọc lại). */
+  yes?: number;
+  votes?: number;
 }
 
 interface Result {
@@ -67,6 +71,9 @@ async function judgeClip(c: VideoCase, clip: VideoClip): Promise<Judge> {
   if (c.expect.kind !== "video") return { ok: false, reason: "không kỳ vọng video", heard: "" };
   const present = PRESENT_YEAR[c.character];
   const truth = { query: c.expect.truth, years: c.expect.years, avoid: c.expect.avoid };
+  const name = getCharacter(c.character)?.name ?? c.character;
+  // Trọng tâm câu hỏi: ghi sẵn trong ca kiểm thử, không có thì lấy tên riêng trong mô tả đúng.
+  const focus = c.expect.focus.length ? [c.expect.focus] : focusTerms(c.expect.truth, name);
   const prompt = buildVerifyPrompt({
     characterName: getCharacter(c.character)?.name ?? c.character,
     presentYear: present,
@@ -92,14 +99,14 @@ async function judgeClip(c: VideoCase, clip: VideoClip): Promise<Judge> {
       errors.push(...stats.errors);
       continue;
     }
-    const check = checkVerified(v, truth, present);
+    const check = checkVerified(v, truth, present, focus);
     votes.push({ ok: check.ok, reason: check.ok ? `đúng: ${v.mainSubject}` : check.reason, heard: v.heard });
   }
   if (votes.length === 0) return { ok: false, infra: true, reason: `giám khảo lỗi (${errors.join(", ") || "dữ liệu sai"})`, heard: "" };
   const yes = votes.filter((v) => v.ok);
   const ok = yes.length > votes.length - yes.length;
   const pick = (ok ? yes : votes.filter((v) => !v.ok))[0];
-  return { ok, reason: `${pick.reason} (phiếu: ${yes.length}/${votes.length} khớp)`, heard: pick.heard };
+  return { ok, reason: `${pick.reason} (phiếu: ${yes.length}/${votes.length} khớp)`, heard: pick.heard, yes: yes.length, votes: votes.length };
 }
 
 async function runCase(c: VideoCase): Promise<Result> {
@@ -116,7 +123,7 @@ async function runCase(c: VideoCase): Promise<Result> {
 
   let verdict: Verdict;
   if (director.source === "error" || (c.expect.kind === "video" && video?.source === "error") || judge?.infra) verdict = "LỖI HẠ TẦNG";
-  else if (c.expect.kind === "video") verdict = clip ? (judge?.ok && embed !== "gone" ? "ĐÚNG" : "SAI") : got === "ảnh" ? "KHÁC" : "BỎ LỠ";
+  else if (c.expect.kind === "video") verdict = clip ? (judge?.ok && embed !== "gone" && !lacksDiacritics(clip.caption) ? "ĐÚNG" : "SAI") : got === "ảnh" ? "KHÁC" : "BỎ LỠ";
   else if (c.expect.kind === "image") verdict = clip ? "SAI" : got === "ảnh" ? "ĐÚNG" : "BỎ LỠ";
   else verdict = got === "không minh họa" ? "ĐÚNG" : "SAI";
   return { c, director, video, judge, embed, verdict, got };
@@ -159,18 +166,21 @@ function render(results: Result[], meta: { startedAt: Date; ms: number; partial:
   const ok = n("ĐÚNG") / results.length >= 0.8 && n("SAI") === 0;
   const videos = results.filter((r) => r.video && r.video.source !== "cache");
   const withClip = results.filter((r) => r.video?.clip);
+  const split = results.filter((r) => r.judge?.votes && r.judge.yes !== undefined && r.judge.yes > 0 && r.judge.yes < r.judge.votes);
+  const noMarks = withClip.filter((r) => lacksDiacritics(r.video!.clip!.caption));
   const lines: string[] = [];
   lines.push("# Kết quả bộ kiểm thử AI Đạo diễn: chế độ BẬT VIDEO");
   lines.push("");
   lines.push(`- Chạy lúc: ${meta.startedAt.toISOString()} · thời gian chạy: ${Math.round(meta.ms / 1000)} s${meta.partial ? " · **CHẠY MỘT PHẦN (có lọc)**" : ""}`);
   lines.push(`- Chỉ mục video: ${meta.indexSize} video${meta.indexSize < 50 ? " · **chỉ mục nhỏ (dựng thử), chưa phải chỉ mục thật của các kênh chính chủ**" : ""}`);
-  lines.push(`- Model: đạo diễn \`${getDirectorModel()}\` (MỘT lượt gọi, như Phase 3) · cắt video \`${getVideoModel()}\` (dự phòng \`${getVideoFallbackModel() ?? "không"}\`) · kiểm định \`${getVerifyModel()}\` · giám khảo \`${getVerifyModel()}\` · không dùng bộ nhớ đệm`);
-  lines.push("- Chấm: ĐÚNG · BỎ LỠ (kỳ vọng video/ảnh mà không có) · KHÁC (kỳ vọng video, ra ảnh đúng chủ đề) · SAI (video sai chủ đề hoặc sai thời kỳ theo kiểm định độc lập, video ở câu không cần video, có minh họa ở câu không minh họa) · LỖI HẠ TẦNG.");
-  lines.push("- Video được chấm bằng lượt kiểm định ĐỘC LẬP: AI xem đúng đoạn đã cắt, đối chiếu với mô tả đúng viết sẵn (không phải đề bài của đạo diễn), cộng luật cứng (từ khóa cần tránh, năm đời sau).");
+  lines.push(`- Model: đạo diễn \`${getDirectorModel()}\` (gọi như Phase 3, không thêm lần gọi cho video) · cắt video \`${getVideoModel()}\` (dự phòng \`${getVideoFallbackModel() ?? "không"}\`) · kiểm định \`${getVerifyModel()}\` · giám khảo \`${getVerifyModel()}\` · không dùng bộ nhớ đệm`);
+  lines.push("- Chấm: ĐÚNG · BỎ LỠ (kỳ vọng video/ảnh mà không có) · KHÁC (kỳ vọng video, ra ảnh đúng chủ đề) · SAI (video sai chủ đề, sai thời kỳ hoặc lệch trọng tâm theo kiểm định độc lập, chú thích mất dấu, video ở câu không cần video, có minh họa ở câu không minh họa) · LỖI HẠ TẦNG.");
+  lines.push("- Video được chấm bằng lượt kiểm định ĐỘC LẬP: AI xem đúng đoạn đã cắt, đối chiếu với mô tả đúng viết sẵn (không phải đề bài của đạo diễn), cộng luật cứng (đoạn phải nhắc trọng tâm câu hỏi, không nhắc từ khóa cần tránh hay năm đời sau). Bỏ phiếu đa số, tối đa 3 phiếu.");
+  lines.push(`- Phiếu chia (cần người đọc lại): ${split.length ? split.map((r) => `**${r.c.id}** (${r.judge!.yes}/${r.judge!.votes})`).join(", ") : "không có"} · Chú thích mất dấu: ${noMarks.length ? noMarks.map((r) => r.c.id).join(", ") : "0"}`);
   lines.push(`- **Kết luận: ${ok ? "ĐẠT" : "CHƯA ĐẠT"}** · ĐÚNG ${n("ĐÚNG")}/${results.length} (${pct(n("ĐÚNG"), results.length)}) · SAI ${n("SAI")} · BỎ LỠ ${n("BỎ LỠ")} · KHÁC ${n("KHÁC")} · LỖI HẠ TẦNG ${n("LỖI HẠ TẦNG")}`);
   if (videos.length) {
     lines.push(
-      `- Tìm và cắt video (${videos.length} lượt có đề bài): thời gian trung vị ${(median(videos.map((r) => r.video!.ms)) / 1000).toFixed(1)} s, chậm nhất ${(Math.max(...videos.map((r) => r.video!.ms)) / 1000).toFixed(1)} s · lần gọi AI thêm: trung vị ${median(videos.map((r) => r.video!.aiCalls))}, nhiều nhất ${Math.max(...videos.map((r) => r.video!.aiCalls))} · token trung vị ${Math.round(median(videos.map((r) => r.video!.promptTokens)) / 1000)}k`,
+      `- Tìm và cắt video (${videos.length} lượt có đề bài): thời gian trung vị ${(median(videos.map((r) => r.video!.ms)) / 1000).toFixed(1)} s, chậm nhất ${(Math.max(...videos.map((r) => r.video!.ms)) / 1000).toFixed(1)} s · lần gọi AI thêm (không kể thử lại do lỗi): trung vị ${median(videos.map((r) => r.video!.aiCalls - r.video!.retries))}, nhiều nhất ${Math.max(...videos.map((r) => r.video!.aiCalls - r.video!.retries))} · thử lại do lỗi: ${videos.reduce((a, r) => a + r.video!.retries, 0)} · token trung vị ${Math.round(median(videos.map((r) => r.video!.promptTokens)) / 1000)}k`,
     );
   }
   lines.push("");
@@ -185,8 +195,8 @@ function render(results: Result[], meta: { startedAt: Date; ms: number; partial:
     const clip = r.video?.clip;
     const seg = clip ? `[${clip.videoId} ${formatClock(clip.start)}–${formatClock(clip.end)}](${watchUrl(clip.videoId, clip.start)}) · ${clip.channel}${clip.embeddable ? "" : " · không cho nhúng"}` : "–";
     const label = clip ? `${clip.nature} · ${clip.caption}` : r.director.shot.kind === "image" ? `ảnh ${r.director.shot.mediaId}` : "–";
-    const judge = r.judge ? `${r.judge.ok ? "đạt" : "**không đạt**"}: ${r.judge.reason}${r.judge.heard ? ` · nghe: ${r.judge.heard}` : ""}` : r.video && !clip ? `(${r.video.reason})` : "–";
-    const time = r.video ? `${(r.video.ms / 1000).toFixed(1)} s · ${r.video.aiCalls}` : "–";
+    const judge = r.judge ? `${r.judge.yes !== undefined && r.judge.votes && r.judge.yes > 0 && r.judge.yes < r.judge.votes ? "⚠ PHIẾU CHIA, cần người đọc lại · " : ""}${r.judge.ok ? "đạt" : "**không đạt**"}: ${r.judge.reason}${r.judge.heard ? ` · nghe: ${r.judge.heard}` : ""}` : r.video && !clip ? `(${r.video.reason})` : "–";
+    const time = r.video ? `${(r.video.ms / 1000).toFixed(1)} s · ${r.video.aiCalls - r.video.retries}${r.video.retries ? ` (+${r.video.retries} thử lại)` : ""}` : "–";
     lines.push(
       `| ${r.c.id} | ${getCharacter(r.c.character)?.name} | ${cell(r.c.question)} | ${cell(expectText)} | ${cell(brief)} | ${r.got} | ${cell(seg)} | ${cell(label)} | ${cell(judge)} | ${r.verdict === "ĐÚNG" ? "ĐÚNG" : `**${r.verdict}**`} | ${time} |`,
     );

@@ -45,7 +45,9 @@ const verJson = (over: Record<string, unknown> = {}) =>
     heard: "Sáng mùng 5 Tết Kỷ Dậu quân Tây Sơn đánh đồn Ngọc Hồi, Đống Đa",
     seen: "Cảnh phim dựng lại voi chiến, quân xung trận",
     years: ["1789"],
+    askedAbout: "trận Ngọc Hồi – Đống Đa",
     mainSubject: "trận Ngọc Hồi – Đống Đa",
+    sameFocus: true,
     matches: true,
     nature: "dung-lai",
     caption: "Cảnh dựng lại trận Ngọc Hồi – Đống Đa Tết Kỷ Dậu 1789.",
@@ -234,6 +236,45 @@ describe("tìm và cắt video", () => {
     expect((await findVideoClip(base({ call, index: null }))).source).toBe("no-index");
     expect((await findVideoClip(base({ call, enabled: false }))).source).toBe("disabled");
     expect(reqs.length).toBe(0);
+  });
+
+  it("lệch trọng tâm: AI kiểm định báo sameFocus=false thì loại (hỏi Vạn Kiếp ra trận Bạch Đằng)", async () => {
+    const brief: VideoBrief = { query: "Trần Hưng Đạo Vạn Kiếp nơi đóng quân", years: [], avoid: [] };
+    const off = verJson({ askedAbout: "Vạn Kiếp", mainSubject: "Trận Bạch Đằng năm 1288", sameFocus: false, heard: "Năm 1288 quân ta phá thủy quân Nguyên trên sông Bạch Đằng" });
+    const { call } = fakeCall([cutJson("05:30", "06:36"), off]);
+    const o = await findVideoClip(base({ characterId: "tran-hung-dao", brief, call, maxCandidates: 1, index: new VideoIndex([THD_DOC], NOW) }));
+    expect(o.clip).toBeNull();
+    expect(o.reason).toMatch(/lệch trọng tâm/);
+  });
+
+  it("lệch trọng tâm theo luật cứng: AI nói khớp nhưng đoạn không nhắc Vạn Kiếp / Kiếp Bạc thì vẫn loại", async () => {
+    const brief: VideoBrief = { query: "Trần Hưng Đạo Vạn Kiếp nơi đóng quân", years: [], avoid: [] };
+    const v = parseVerify(verJson({ askedAbout: "Vạn Kiếp", mainSubject: "Trận Bạch Đằng năm 1288", heard: "Quân Trần phá thủy quân Nguyên", caption: "Cảnh hoạt hình trận Bạch Đằng năm 1288." }))!;
+    const focus = [["van kiep", "kiep bac"]];
+    expect(checkVerified(v, brief, 1300, focus).reason).toMatch(/không nhắc/);
+    const near = parseVerify(verJson({ heard: "Đền Kiếp Bạc thờ Hưng Đạo Vương", mainSubject: "Đền Kiếp Bạc", years: [] }))!;
+    expect(checkVerified(near, brief, 1300, focus).ok).toBe(true);
+  });
+
+  it("chú thích AI mất dấu: thay bằng chủ đề chính đủ dấu; không sửa được thì bỏ video", async () => {
+    const noMarks = { caption: "Doan phim hoat hinh ve Nguyen Trai viet Binh Ngô dai cao." };
+    const { call } = fakeCall([cutJson("09:52", "10:43"), verJson({ ...noMarks, mainSubject: "Trận Ngọc Hồi – Đống Đa năm 1789" })]);
+    const o = await findVideoClip(base({ call }));
+    expect(o.clip?.caption).toBe("Trận Ngọc Hồi – Đống Đa năm 1789.");
+    expect(o.reason).toMatch(/mất dấu, đã thay/);
+    const bad = fakeCall([cutJson("09:52", "10:43"), verJson({ ...noMarks, mainSubject: "Tran Ngoc Hoi Dong Da" })]);
+    const o2 = await findVideoClip(base({ call: bad.call, maxCandidates: 1 }));
+    expect(o2.clip).toBeNull();
+    expect(o2.reason).toMatch(/mất dấu, không sửa được/);
+  });
+
+  it("đếm riêng lần thử lại do khóa lỗi trong log", async () => {
+    const err = Object.assign(new Error("HTTP 503"), { status: 503 });
+    const { call } = fakeCall([err, cutJson("09:52", "10:43"), verJson()]);
+    const o = await findVideoClip(base({ call }));
+    expect(o.aiCalls).toBe(3);
+    expect(o.retries).toBe(1);
+    expect(formatVideoLog("quang-trung", "q", BRIEF_QT, o)).toContain("2 lần gọi AI + 1 lần thử lại do khóa hoặc model lỗi");
   });
 
   it("log ghi nhân vật, đề bài, kết quả, số lần gọi AI; không ghi khóa", async () => {

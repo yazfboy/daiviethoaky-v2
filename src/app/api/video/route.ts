@@ -1,5 +1,5 @@
 import { getCharacter } from "@/lib/characters";
-import { MAX_QUESTION_CHARS, sanitizeBrief, type VideoResponse } from "@/lib/videoProtocol";
+import { MAX_QUESTION_CHARS, sanitizeBrief, searchTimeoutMs, type VideoResponse } from "@/lib/videoProtocol";
 import { verifyBrief } from "@/lib/server/video/briefSign";
 import { findVideoClip, formatVideoLog } from "@/lib/server/video/pipeline";
 
@@ -16,7 +16,7 @@ export async function POST(req: Request): Promise<Response> {
   } catch {
     return Response.json({ error: { code: "BAD_REQUEST" } }, { status: 400 });
   }
-  const b = (body ?? {}) as { characterId?: unknown; question?: unknown; brief?: unknown; sig?: unknown };
+  const b = (body ?? {}) as { characterId?: unknown; question?: unknown; brief?: unknown; sig?: unknown; budgetMs?: unknown };
   const character = typeof b.characterId === "string" ? getCharacter(b.characterId) : undefined;
   if (!character || !character.available) return Response.json({ error: { code: "CHARACTER_UNAVAILABLE" } }, { status: 400 });
   const brief = sanitizeBrief(b.brief);
@@ -27,7 +27,14 @@ export async function POST(req: Request): Promise<Response> {
   const sig = b.sig ?? (b.brief as { sig?: unknown } | null)?.sig;
   if (!verifyBrief(character.id, question, brief, sig)) return Response.json({ error: { code: "BAD_SIGNATURE" } }, { status: 400 });
 
-  const outcome = await findVideoClip({ characterId: character.id, question, brief, signal: req.signal });
+  // Tìm trong phần thời gian còn lại tới hạn 50 giây của lượt (trình duyệt gửi kèm), tối đa 45 giây.
+  const outcome = await findVideoClip({
+    characterId: character.id,
+    question,
+    brief,
+    signal: req.signal,
+    overallTimeoutMs: searchTimeoutMs(b.budgetMs),
+  });
   console.log(formatVideoLog(character.id, question, brief, outcome));
 
   const res: VideoResponse = { clip: outcome.clip, reason: outcome.reason };
