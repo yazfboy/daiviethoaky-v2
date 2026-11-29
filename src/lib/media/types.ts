@@ -1,7 +1,8 @@
 import type { CharacterId } from "@/lib/characters";
 
 // Kiểu dữ liệu của kho minh họa (dùng chung trình duyệt và server, không có bí mật).
-// Phase 3 chỉ có ảnh tư liệu; Phase 4 sẽ thêm "video", Phase 5 thêm "painting" (tranh AI) vào MediaRef.
+// Phase 3: ảnh tư liệu (kho cố định). Phase 4: đoạn video tìm và cắt lúc người dùng hỏi (không có kho cố định).
+// Phase 5 sẽ thêm "painting" (tranh AI) vào MediaRef.
 
 /**
  * Loại ảnh. Mỗi loại có một nhãn bắt buộc hiện trước chú thích, để người xem không nhầm
@@ -56,5 +57,37 @@ export interface Topic {
   when: string;
 }
 
+/**
+ * Loại hình của một đoạn video. Mỗi loại có nhãn bắt buộc hiện trước chú thích; cảnh dựng lại, phim truyện
+ * và hoạt hình phải ghi rõ không phải tư liệu gốc.
+ */
+export type VideoNature =
+  | "tu-lieu" // hình quay di tích, hiện vật, lễ hội ngày nay
+  | "phim-tai-lieu" // phỏng vấn, sơ đồ, lời bình xen cảnh
+  | "dung-lai" // diễn viên, phim truyện, cảnh dựng, sân khấu
+  | "hoat-hinh"; // phim hoạt hình, đồ họa chuyển động
+
+/**
+ * Một đoạn video đã được cắt và kiểm định lúc người dùng hỏi (Phase 4). Không có kho clip cố định nên
+ * lịch sử lưu nguyên thông tin đoạn, không chỉ mã.
+ */
+export interface VideoClip {
+  kind: "video";
+  /** Mã video YouTube (11 ký tự). */
+  videoId: string;
+  /** Mốc bắt đầu và kết thúc, tính bằng giây từ đầu video. */
+  start: number;
+  end: number;
+  nature: VideoNature;
+  /** Chú thích tiếng Việt, viết từ chính đoạn đã xem (bước kiểm định). */
+  caption: string;
+  /** Tên kênh đăng video. */
+  channel: string;
+  /** Tiêu đề video gốc (dùng làm tiêu đề khung phát, đọc cho trình đọc màn hình). */
+  title: string;
+  /** Video cho phép nhúng. false: chỉ hiện thẻ mở đúng đoạn trên YouTube. */
+  embeddable: boolean;
+}
+
 /** Tham chiếu một minh họa trong lịch sử trò chuyện. */
-export type MediaRef = { kind: "image"; id: string };
+export type MediaRef = { kind: "image"; id: string } | VideoClip;
