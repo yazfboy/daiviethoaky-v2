@@ -177,6 +177,29 @@ describe("decideShot", () => {
     expect(firstAborted).toBe(true);
   });
 
+  it("lần gọi trả JSON hỏng: chờ lần gọi thêm đang chạy thay vì bỏ minh họa (QA Bug #4)", async () => {
+    let n = 0;
+    const call: DirectorModelCall = async () => {
+      const i = n++;
+      if (i === 0) {
+        await new Promise((r) => setTimeout(r, 120));
+        return '{"reason":"cắt giữa chừ';
+      }
+      await new Promise((r) => setTimeout(r, 200));
+      return reply("bach-dang-1288");
+    };
+    const o = await decideShot({
+      characterId: "tran-hung-dao",
+      messages: ask("Kể trận Bạch Đằng 1288"),
+      pool: pool(),
+      call,
+      enabled: true,
+      hedgeDelayMs: 50,
+    });
+    expect(o.shot.kind).toBe("image");
+    expect(o.error).toBeUndefined();
+  });
+
   it("lần gọi thứ 2 dùng model dự phòng; model chính không tồn tại thì chuyển sang dự phòng", async () => {
     const models: string[] = [];
     const call: DirectorModelCall = async (_k, req) => {

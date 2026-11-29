@@ -193,7 +193,10 @@ const selected = DIRECTOR_CASES.filter(
 );
 const partial = selected.length !== DIRECTOR_CASES.length;
 
-describe("Bộ kiểm thử AI Đạo diễn", () => {
+// Bộ lọc theo mã câu chỉ chọn câu của bộ video (vd v-nq-05): bộ ảnh không có câu nào thì bỏ qua, không báo lỗi.
+const filteredOut = selected.length === 0 && !!(ids?.length || only?.length);
+
+describe.skipIf(filteredOut)("Bộ kiểm thử AI Đạo diễn", () => {
   it(
     `chạy ${selected.length} câu và đạt ngưỡng`,
     async () => {

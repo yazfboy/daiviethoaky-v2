@@ -123,10 +123,16 @@ async function runCase(c: VideoCase): Promise<Result> {
   const clip = video?.clip ?? null;
   const got = clip ? "video" : director.shot.kind === "image" ? "ảnh" : "không minh họa";
   const judge = clip && c.expect.kind === "video" ? await judgeClip(c, clip) : null;
-  const embed = clip ? await checkEmbed(clip.videoId) : null;
+  // Kiểm link: oEmbed lỗi mạng / quá giờ ("unknown") thì thử lại; vẫn không rõ thì tính lỗi hạ tầng (chạy lại câu),
+  // không bao giờ chấm ĐÚNG khi chưa xác nhận được video còn tồn tại.
+  let embed = clip ? await checkEmbed(clip.videoId) : null;
+  for (let i = 0; i < 3 && embed === "unknown"; i++) {
+    await sleep(2_000);
+    embed = await checkEmbed(clip!.videoId);
+  }
 
   let verdict: Verdict;
-  if (director.source === "error" || (c.expect.kind === "video" && video?.source === "error") || judge?.infra) verdict = "LỖI HẠ TẦNG";
+  if (director.source === "error" || (c.expect.kind === "video" && video?.source === "error") || judge?.infra || embed === "unknown") verdict = "LỖI HẠ TẦNG";
   else if (c.expect.kind === "video") verdict = clip ? (judge?.ok && embed !== "gone" && !lacksDiacritics(clip.caption) ? "ĐÚNG" : "SAI") : got === "ảnh" ? "KHÁC" : "BỎ LỠ";
   else if (c.expect.kind === "image") verdict = clip ? "SAI" : got === "ảnh" ? "ĐÚNG" : "BỎ LỠ";
   else verdict = got === "không minh họa" ? "ĐÚNG" : "SAI";

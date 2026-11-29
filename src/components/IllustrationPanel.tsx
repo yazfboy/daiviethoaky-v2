@@ -52,6 +52,11 @@ export function IllustrationPanel({
   const videoKey = video && !videoBroken ? `${mediaKey}|${video.videoId}|${video.start}|${video.end}` : "";
   const [play, setPlay] = useState<{ key: string; where: "desktop" | "mobile"; phase: "playing" | "ended" } | null>(null);
   const active = play && play.key === videoKey ? play : null;
+  // Minh họa đổi (đổi lượt, tắt công tắc, đổi nhân vật): xóa hẳn trạng thái đang phát, để khi quay lại lượt cũ hay bật
+  // lại công tắc chỉ hiện ảnh xem trước và nút phát, không tự phát lại có tiếng.
+  useEffect(() => {
+    setPlay((p) => (p && p.key !== videoKey ? null : p));
+  }, [videoKey]);
 
   // Đổi qua lại giữa bố cục điện thoại và máy tính (xoay máy, kéo cửa sổ) thì dừng video, tránh trình phát chạy ngầm.
   useEffect(() => {

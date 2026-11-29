@@ -171,7 +171,8 @@ export const geminiDirectorCall: DirectorModelCall = async (key, req) => {
     config: {
       systemInstruction: req.systemInstruction,
       temperature: 0,
-      maxOutputTokens: req.video ? 384 : 256,
+      // Bật video: JSON dài hơn (đề bài, trọng tâm); 384 token có lúc bị cắt giữa chừng thành JSON hỏng.
+      maxOutputTokens: req.video ? 768 : 256,
       responseMimeType: "application/json",
       responseSchema: responseSchema(req.topicIds, req.video),
       ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
@@ -407,12 +408,16 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
 
       if (winner.ok) {
         pool.markSuccess(key);
-        stopAll();
         const decision = parseDecision(winner.raw, allowed, videoMode);
         if (!decision) {
-          // JSON sai hoặc chủ đề ngoài danh sách: không thử lại (đổi khóa không giúp gì), coi như không ảnh.
+          // JSON sai hoặc chủ đề ngoài danh sách: còn lần gọi thêm đang chạy thì chờ kết quả của nó; hết thì coi như
+          // không ảnh (không gọi lần mới chỉ vì JSON hỏng).
+          errors.push(`khóa #${key.index} ${model} INVALID_OUTPUT`);
+          if (running.size > 0) continue;
+          stopAll();
           return done({ shot: NONE, topicId: null, reason: "AI trả kết quả không hợp lệ, bỏ qua minh họa", source: "error", ...by, error: "INVALID_OUTPUT" });
         }
+        stopAll();
         // Đề bài video mang theo mã chủ đề (nếu có) để bộ nhớ đệm video dùng khóa ổn định theo chủ đề.
         const video = decision.videoBrief
           ? { videoBrief: { ...decision.videoBrief, ...(decision.topicId ? { topicId: decision.topicId } : {}) } }

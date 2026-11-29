@@ -48,6 +48,7 @@ const verJson = (over: Record<string, unknown> = {}) =>
     askedAbout: "trận Ngọc Hồi – Đống Đa",
     mainSubject: "trận Ngọc Hồi – Đống Đa",
     sameFocus: true,
+    samePeriod: true,
     matches: true,
     nature: "dung-lai",
     caption: "Cảnh dựng lại trận Ngọc Hồi – Đống Đa Tết Kỷ Dậu 1789.",
@@ -266,6 +267,11 @@ describe("tìm và cắt video", () => {
     const o2 = await findVideoClip(base({ call: bad.call, maxCandidates: 1 }));
     expect(o2.clip).toBeNull();
     expect(o2.reason).toMatch(/mất dấu, không sửa được/);
+  });
+
+  it("cùng địa điểm nhưng kể chuyện thời kỳ khác: samePeriod=false thì loại (QA Bug #2)", async () => {
+    const v = parseVerify(verJson({ samePeriod: false, mainSubject: "Cổ Loa thời An Dương Vương" }))!;
+    expect(checkVerified(v, BRIEF_QT, 1791).reason).toMatch(/khác thời kỳ/);
   });
 
   it("đếm riêng lần thử lại do khóa lỗi trong log", async () => {
