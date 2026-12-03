@@ -6,6 +6,7 @@ import type { ChatTurn } from "@/lib/chatProtocol";
 import { getImage, getTopic, IMAGES } from "@/lib/media/catalog";
 import { imageUrl, STANDARD_WIDTHS } from "@/lib/media/urls";
 import { decideShot, getDirectorFallbackModel, getDirectorModel, type DirectorOutcome } from "@/lib/server/director";
+import { isPaintingEnabled } from "@/lib/server/painting/paintingAi";
 import { DIRECTOR_CASES, type DirectorCase } from "./cases";
 
 // Bộ kiểm thử AI Đạo diễn: npm run eval:director → eval/dao-dien/ket-qua.md
@@ -41,11 +42,20 @@ function judge(c: DirectorCase, o: DirectorOutcome): Verdict {
 
 async function runCase(c: DirectorCase): Promise<CaseResult> {
   const messages: ChatTurn[] = [...(c.history ?? []), { role: "user", text: c.question }];
-  // Công tắc video TẮT (mặc định của app): phải y hệt Phase 3 và không lượt nào ra video (AC1 Phase 4).
-  const outcome = await decideShot({ characterId: c.character, messages, shown: [], enabled: true, video: false });
+  // Công tắc video TẮT (mặc định của app), phần tranh AI theo PAINTING_ENABLED: không lượt nào ra video (Phase 4)
+  // và không lượt nào vẽ tranh khi kho ĐÃ có ảnh (Phase 5, AC3).
+  const outcome = await decideShot({
+    characterId: c.character,
+    messages,
+    shown: [],
+    enabled: true,
+    video: false,
+    painting: isPaintingEnabled(),
+  });
   const got = outcome.shot.kind === "image" ? outcome.shot.topicId : "none";
-  // Có đề bài video khi công tắc tắt là sai (không được tìm video).
-  return { c, outcome, got, verdict: outcome.videoBrief ? "SAI" : judge(c, outcome) };
+  const paintedOverImage = !!(outcome.topicId && outcome.paintingBrief);
+  // Có đề bài video khi công tắc tắt hoặc vẽ đè chủ đề đã có ảnh trong kho đều là SAI.
+  return { c, outcome, got, verdict: outcome.videoBrief || paintedOverImage ? "SAI" : judge(c, outcome) };
 }
 
 async function runAll(cases: DirectorCase[], concurrency: number, log: (s: string) => void): Promise<CaseResult[]> {

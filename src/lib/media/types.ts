@@ -89,5 +89,17 @@ export interface VideoClip {
   embeddable: boolean;
 }
 
+/**
+ * Một tranh cổ phong do AI vẽ dự phòng (Phase 5) khi kho không có ảnh tư liệu phù hợp.
+ * Lịch sử trình duyệt chỉ lưu mã và chú thích (~150 byte), ảnh phục vụ từ server qua /api/paintings/[id].
+ */
+export interface PaintingRef {
+  kind: "painting";
+  /** Mã ổn định của file tranh trên server (chuỗi hex). */
+  id: string;
+  /** Chú thích tiếng Việt đủ dấu mô tả cảnh. */
+  caption: string;
+}
+
 /** Tham chiếu một minh họa trong lịch sử trò chuyện. */
-export type MediaRef = { kind: "image"; id: string } | VideoClip;
+export type MediaRef = { kind: "image"; id: string } | VideoClip | PaintingRef;

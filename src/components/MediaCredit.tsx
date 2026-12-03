@@ -1,4 +1,5 @@
-import type { ImageMedia } from "@/lib/media/types";
+import { PAINTING_LABEL } from "@/lib/media/painting";
+import type { ImageMedia, PaintingRef } from "@/lib/media/types";
 import { LICENSE_INFO, natureLabel } from "@/lib/media/urls";
 
 /** Nhãn loại ảnh + chú thích + dòng nguồn (tác giả, giấy phép, link trang gốc). Bắt buộc đi kèm mọi ảnh. */
@@ -27,6 +28,16 @@ export function MediaCredit({ image, className = "" }: { image: ImageMedia; clas
           Wikimedia Commons
         </a>
       </p>
+    </div>
+  );
+}
+
+/** Nhãn bắt buộc + chú thích tiếng Việt đủ dấu cho tranh AI vẽ dự phòng (Phase 5). */
+export function PaintingCredit({ painting, className = "" }: { painting: PaintingRef; className?: string }) {
+  return (
+    <div className={className}>
+      <p className="text-xs font-semibold text-cinnabar">{PAINTING_LABEL}</p>
+      <p className="mt-1 text-sm leading-relaxed text-ink">{painting.caption}</p>
     </div>
   );
 }

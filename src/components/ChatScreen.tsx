@@ -11,13 +11,16 @@ import { ClientChatError, streamChat } from "@/lib/client/chatClient";
 import { preloadImage, requestShot } from "@/lib/client/directorClient";
 import { createPacer } from "@/lib/client/pacer";
 import { clearHistory, loadHistory, newId, saveHistory, type StoredMessage } from "@/lib/client/chatStorage";
+import { requestPainting } from "@/lib/client/paintingClient";
 import { requestVideo } from "@/lib/client/videoClient";
 import { useVideoSetting } from "@/lib/client/videoSetting";
 import { getImage } from "@/lib/media/catalog";
+import { paintingUrl } from "@/lib/media/painting";
 import { isSmallTalk } from "@/lib/media/smallTalk";
-import type { ImageMedia, VideoClip } from "@/lib/media/types";
+import type { ImageMedia, PaintingRef, VideoClip } from "@/lib/media/types";
 import { imageSrcSet, imageUrl, PANEL_SIZES, PANEL_WIDTHS } from "@/lib/media/urls";
 import { thumbnailUrl } from "@/lib/media/video";
+import { PAINTING_DEADLINE_MS, type SignedPaintingBrief } from "@/lib/paintingProtocol";
 import { cleanModelText } from "@/lib/text";
 import { VIDEO_DEADLINE_MS, type SignedVideoBrief } from "@/lib/videoProtocol";
 
@@ -42,6 +45,13 @@ function videoOf(m: UiMessage): VideoClip | null {
   return m.media.find((r): r is VideoClip => r.kind === "video") ?? null;
 }
 
+/** Tranh AI vẽ dự phòng của một lượt đáp (Phase 5; bỏ tranh hỏng tải). */
+function paintingOf(m: UiMessage, broken: Set<string>): PaintingRef | null {
+  if (m.role !== "model" || m.status === "error" || !m.media) return null;
+  const p = m.media.find((r): r is PaintingRef => r.kind === "painting");
+  return p && !broken.has(p.id) ? p : null;
+}
+
 export function ChatScreen({ character }: { character: Character }) {
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -53,20 +63,23 @@ export function ChatScreen({ character }: { character: Character }) {
   const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
   const [seeking, setSeeking] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Set<string>>(() => new Set());
-  // Video (Phase 4): công tắc (lưu localStorage, chung mọi nhân vật), đang tìm video, video đã lỗi trong phiên.
+  // Video (Phase 4) và Tranh AI dự phòng (Phase 5).
   const [videoOn, setVideoOn] = useVideoSetting();
   const [seekingVideo, setSeekingVideo] = useState(false);
+  const [seekingPainting, setSeekingPainting] = useState(false);
   const [brokenVideos, setBrokenVideos] = useState<Set<string>>(() => new Set());
-  // Video tới muộn (người dùng đã hỏi câu mới): đã gắn vào lượt cũ nhưng không tự hiện ở vùng minh họa, chờ người
-  // dùng bấm "Có tư liệu" của lượt đó.
+  const [brokenPaintings, setBrokenPaintings] = useState<Set<string>>(() => new Set());
+  // Minh họa tới muộn (người dùng đã hỏi câu mới): gắn vào lượt cũ nhưng không tự chiếm vùng minh họa, chờ bấm "Có tư liệu".
   const [lateVideos, setLateVideos] = useState<Set<string>>(() => new Set());
+  const [latePaintings, setLatePaintings] = useState<Set<string>>(() => new Set());
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const directorAbortRef = useRef<AbortController | null>(null);
-  // Các lượt tìm video đang chạy: lượt của câu hỏi cũ vẫn chạy tiếp khi người dùng hỏi câu mới.
+  // Các lượt tìm video và vẽ tranh đang chạy: lượt của câu hỏi cũ vẫn chạy tiếp khi người dùng hỏi câu mới.
   const videoJobsRef = useRef(new Set<AbortController>());
+  const paintingJobsRef = useRef(new Set<AbortController>());
   const videoOnRef = useRef(videoOn);
   videoOnRef.current = videoOn;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -93,13 +106,15 @@ export function ChatScreen({ character }: { character: Character }) {
     );
   }, [messages, hydrated, character.id]);
 
-  // Hủy luồng chat, yêu cầu đạo diễn và yêu cầu tìm video khi rời trang (kể cả đổi nhân vật).
+  // Hủy luồng chat, yêu cầu đạo diễn, tìm video và vẽ tranh khi rời trang (kể cả đổi nhân vật).
   useEffect(() => {
-    const jobs = videoJobsRef.current;
+    const vJobs = videoJobsRef.current;
+    const pJobs = paintingJobsRef.current;
     return () => {
       abortRef.current?.abort();
       directorAbortRef.current?.abort();
-      for (const job of jobs) job.abort();
+      for (const job of vJobs) job.abort();
+      for (const job of pJobs) job.abort();
     };
   }, []);
 
@@ -144,14 +159,16 @@ export function ChatScreen({ character }: { character: Character }) {
       });
       ac.signal.addEventListener("abort", () => pacer.cancel(), { once: true });
 
-      // AI Đạo diễn chạy song song với lời thoại: không chờ, không chặn; lỗi thì chỉ là không có ảnh.
-      // Lượt mới hủy đạo diễn của lượt trước (như Phase 3) nhưng KHÔNG hủy lượt tìm video của lượt trước: video tới
-      // muộn vẫn gắn vào đúng lượt của nó, không chiếm vùng minh họa của lượt mới.
+      // AI Đạo diễn chạy song song với lời thoại: không chờ, không chặn; lỗi thì chỉ là không có minh họa.
+      // Lượt mới hủy đạo diễn của lượt trước nhưng KHÔNG hủy lượt tìm video / vẽ tranh của lượt trước:
+      // minh họa tới muộn vẫn gắn vào đúng lượt của nó, không chiếm vùng minh họa của lượt mới (AC6).
       directorAbortRef.current?.abort();
       setSeekingVideo(false);
+      setSeekingPainting(false);
       const dac = new AbortController();
       directorAbortRef.current = dac;
       const videoJob: { ac: AbortController | null } = { ac: null };
+      const paintingJob: { ac: AbortController | null } = { ac: null };
       let chatFailed = false;
       let markSpoken: () => void = () => {};
       const spoken = new Promise<void>((resolve) => (markSpoken = resolve));
@@ -159,8 +176,8 @@ export function ChatScreen({ character }: { character: Character }) {
       const wantVideo = videoOnRef.current;
       if (!isSmallTalk(question)) setSeeking(true);
 
-      // Gắn minh họa vào lượt đáp: ảnh và video là hai phần riêng (video tới sau), không ghi đè nhau.
-      const attach = (ref: { kind: "image"; id: string } | VideoClip) =>
+      // Gắn minh họa vào lượt đáp: ảnh tư liệu, tranh AI và video là các phần riêng, không ghi đè nhau.
+      const attach = (ref: { kind: "image"; id: string } | VideoClip | PaintingRef) =>
         setMessages((prev) =>
           prev.map((m) =>
             m.id === replyId ? { ...m, media: [...(m.media ?? []).filter((r) => r.kind !== ref.kind), ref] } : m,
@@ -168,7 +185,7 @@ export function ChatScreen({ character }: { character: Character }) {
         );
 
       // Video (công tắc bật): đề bài do đạo diễn viết trong cùng lượt gọi → /api/video tìm và cắt đoạn.
-      // Hạn: video phải hiện chậm nhất VIDEO_DEADLINE_MS (50 giây) kể từ lúc gửi câu hỏi; quá hạn thì bỏ, giữ ảnh.
+      // Hạn: video phải hiện chậm nhất VIDEO_DEADLINE_MS (50 giây) kể từ lúc gửi câu hỏi; quá hạn thì bỏ, giữ ảnh/tranh.
       const startVideo = (brief: SignedVideoBrief) => {
         const deadline = sentAt + VIDEO_DEADLINE_MS;
         const budgetMs = deadline - Date.now() - 1_000; // chừa 1 giây cho ảnh xem trước và hiển thị
@@ -202,15 +219,48 @@ export function ChatScreen({ character }: { character: Character }) {
           });
       };
 
+      // Tranh AI dự phòng (Phase 5): chỉ chạy khi kho không có ảnh; vẽ song song, hạn 30 giây từ lúc gửi (AC1).
+      const startPainting = (brief: SignedPaintingBrief) => {
+        const deadline = sentAt + PAINTING_DEADLINE_MS;
+        const budgetMs = deadline - Date.now() - 800;
+        if (budgetMs < 4_000) return;
+        const pac = new AbortController();
+        paintingJob.ac = pac;
+        paintingJobsRef.current.add(pac);
+        if (runIdRef.current === runId) setSeekingPainting(true);
+        void (async () => {
+          const painting = await requestPainting({ characterId: character.id, question, brief, budgetMs, signal: pac.signal });
+          if (!painting || pac.signal.aborted) return;
+          // Tải trước ảnh từ chính server của app (/api/paintings/[id]); tải lỗi thì bỏ, không hiện khung vỡ (AC5).
+          const left = deadline - Date.now() - 200;
+          const loaded =
+            left > 0
+              ? await Promise.race([
+                  preloadImage(paintingUrl(painting.id), "", "", pac.signal),
+                  new Promise<boolean>((resolve) => setTimeout(() => resolve(true), Math.min(left, 3_000))),
+                ])
+              : true;
+          if (!loaded || pac.signal.aborted) return;
+          await spoken;
+          if (pac.signal.aborted || chatFailed) return;
+          attach(painting);
+          if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
+          // Tranh tới muộn (người dùng đã hỏi câu mới): gắn vào lượt cũ, không chiếm vùng minh họa của lượt mới (AC6).
+          else setLatePaintings((prev) => new Set(prev).add(replyId));
+        })()
+          .catch(() => {})
+          .finally(() => {
+            paintingJobsRef.current.delete(pac);
+            if (runIdRef.current === runId) setSeekingPainting(false);
+          });
+      };
+
       void (async () => {
-        // Công tắc video bật: lượt gọi đạo diễn dài hơn (có thêm đề bài video), chạy cùng lúc với lời thoại thì làm
-        // chữ đầu chậm đi ~0,15–0,2 s (eval/do-chu-dau-video.md). Nên chờ lời thoại ra chữ đầu (tối đa 1,5 s) rồi mới
-        // gọi; ảnh / video vốn chỉ hiện khi nhân vật đã nói nên người dùng gần như không thấy khác. Tắt: y như Phase 3.
-        if (wantVideo) {
-          await Promise.race([spoken, new Promise<void>((resolve) => setTimeout(resolve, 1_500))]);
-          if (dac.signal.aborted) return;
-        }
-        const { shot, video: brief } = await requestShot({
+        // Chờ lời thoại ra chữ đầu (tối đa 1,5 s) rồi mới gọi đạo diễn để phần minh họa (ảnh, video, tranh AI)
+        // không tranh chấp mạng / hạn mức lúc mở luồng chat, giữ chữ đầu không bị chậm (AC4).
+        await Promise.race([spoken, new Promise<void>((resolve) => setTimeout(resolve, 1_500))]);
+        if (dac.signal.aborted) return;
+        const { shot, video: brief, painting: paintingBrief } = await requestShot({
           characterId: character.id,
           messages: history.map(({ role, text }) => ({ role, text })),
           shown: history.flatMap((m) => m.media?.flatMap((r) => (r.kind === "image" ? [r.id] : [])) ?? []),
@@ -219,14 +269,17 @@ export function ChatScreen({ character }: { character: Character }) {
         });
         if (brief && wantVideo && videoOnRef.current && !dac.signal.aborted) startVideo(brief);
         const img = shot.kind === "image" ? getImage(shot.mediaId) : undefined;
-        if (!img) return;
-        // Tải trước ảnh thẳng từ Wikimedia; tải lỗi thì bỏ, không hiện khung vỡ.
-        if (!(await preloadImage(imageUrl(img, 500), imageSrcSet(img, PANEL_WIDTHS), PANEL_SIZES, dac.signal))) return;
-        // Hiện sớm nhất khi nhân vật đã bắt đầu nói.
-        await spoken;
-        if (dac.signal.aborted || chatFailed) return;
-        attach({ kind: "image", id: img.id });
-        if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
+        if (img) {
+          // Kho đã có ảnh tư liệu: ưu tiên ảnh tư liệu, không vẽ tranh AI (AC2).
+          if (!(await preloadImage(imageUrl(img, 500), imageSrcSet(img, PANEL_WIDTHS), PANEL_SIZES, dac.signal))) return;
+          await spoken;
+          if (dac.signal.aborted || chatFailed) return;
+          attach({ kind: "image", id: img.id });
+          if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
+          return;
+        }
+        // Kho không có ảnh và đạo diễn quyết định vẽ tranh dự phòng: chạy song song (kể cả khi đang tìm video, AC7).
+        if (paintingBrief && !dac.signal.aborted) startPainting(paintingBrief);
       })()
         .catch(() => {})
         .finally(() => {
@@ -258,6 +311,7 @@ export function ChatScreen({ character }: { character: Character }) {
         chatFailed = true;
         dac.abort();
         videoJob.ac?.abort();
+        paintingJob.ac?.abort();
         if (runIdRef.current !== runId) return;
         const code = err instanceof ClientChatError ? err.code : "INTERRUPTED";
         if (code === "ABORTED") return;
@@ -317,10 +371,14 @@ export function ChatScreen({ character }: { character: Character }) {
     directorAbortRef.current = null;
     for (const job of videoJobsRef.current) job.abort();
     videoJobsRef.current.clear();
+    for (const job of paintingJobsRef.current) job.abort();
+    paintingJobsRef.current.clear();
     setSeeking(false);
     setSeekingVideo(false);
+    setSeekingPainting(false);
     setActiveMediaMsgId(null);
     setLateVideos(new Set());
+    setLatePaintings(new Set());
     busyRef.current = false;
     clearHistory(character.id);
     setMessages([]);
@@ -342,14 +400,22 @@ export function ChatScreen({ character }: { character: Character }) {
   const canSend = hydrated && !busy && input.trim().length > 0;
 
   // Vùng minh họa hiện tư liệu của lượt người dùng vừa bấm "Có tư liệu", nếu không thì của lượt gần nhất có tư liệu.
-  // Công tắc video tắt: chỉ tính ảnh (như Phase 3). Bật: lượt có video thì hiện video (ảnh cùng lượt làm dự phòng).
-  // Video tới muộn (lateVideos) không tự hiện ở vùng minh họa: chỉ hiện khi người dùng bấm "Có tư liệu" của lượt đó.
+  // Thứ tự lùi: video (khi công tắc bật) → ảnh tư liệu → tranh AI → không minh họa.
+  // Minh họa tới muộn (lateVideos / latePaintings) không tự chiếm vùng minh họa: chỉ hiện khi người dùng bấm "Có tư liệu".
   const videoOfTurn = (m: UiMessage) => (videoOn ? videoOf(m) : null);
   const videoShown = (m: UiMessage) => (lateVideos.has(m.id) ? null : videoOfTurn(m));
-  const hasMedia = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoShown(m);
-  const hasMark = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoOfTurn(m);
+  const paintingOfTurn = (m: UiMessage) => paintingOf(m, brokenPaintings);
+  const paintingShown = (m: UiMessage) => (latePaintings.has(m.id) ? null : paintingOfTurn(m));
+  const hasMedia = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoShown(m) || !!paintingShown(m);
+  const hasMark = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoOfTurn(m) || !!paintingOfTurn(m);
   const showMediaOf = (id: string) => {
     setLateVideos((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setLatePaintings((prev) => {
       if (!prev.has(id)) return prev;
       const next = new Set(prev);
       next.delete(id);
@@ -361,11 +427,16 @@ export function ChatScreen({ character }: { character: Character }) {
   const shownMsg =
     withMedia.find((m) => m.id === activeMediaMsgId) ?? (withMedia.length > 0 ? withMedia[withMedia.length - 1] : null);
   const panelImage = shownMsg ? imageOf(shownMsg, brokenImages) : null;
+  const panelPainting = shownMsg ? paintingShown(shownMsg) : null;
   const panelVideo = shownMsg ? videoShown(shownMsg) : null;
   const latestReply = [...messages].reverse().find((m) => m.role === "model" && m.status !== "error");
   const panelEarlier = !!shownMsg && !!latestReply && shownMsg.id !== latestReply.id;
   const markBroken = useCallback(
     (id: string) => setBrokenImages((prev) => (prev.has(id) ? prev : new Set(prev).add(id))),
+    [],
+  );
+  const markPaintingBroken = useCallback(
+    (id: string) => setBrokenPaintings((prev) => (prev.has(id) ? prev : new Set(prev).add(id))),
     [],
   );
   const markVideoBroken = useCallback(
@@ -433,13 +504,16 @@ export function ChatScreen({ character }: { character: Character }) {
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-0 md:flex-row md:gap-6 md:px-6 md:py-4">
         <IllustrationPanel
           image={panelImage}
+          painting={panelPainting}
           video={panelVideo}
           videoBroken={!!panelVideo && brokenVideos.has(panelVideo.videoId)}
           mediaKey={shownMsg?.id ?? ""}
           seeking={seeking}
           seekingVideo={videoOn && seekingVideo}
+          seekingPainting={seekingPainting}
           earlier={panelEarlier}
           onBroken={markBroken}
+          onPaintingBroken={markPaintingBroken}
           onVideoBroken={markVideoBroken}
         />
 

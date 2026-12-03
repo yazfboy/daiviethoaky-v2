@@ -1,0 +1,42 @@
+import { getCharacter } from "@/lib/characters";
+import { paintingTimeoutMs, sanitizePaintingBrief, type PaintingResponse } from "@/lib/paintingProtocol";
+import { MAX_QUESTION_CHARS } from "@/lib/videoProtocol";
+import { verifyPaintingBrief } from "@/lib/server/painting/briefSign";
+import { formatPaintingLog, generatePainting } from "@/lib/server/painting/pipeline";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// POST /api/painting: vẽ tranh cổ phong dự phòng từ đề bài do AI Đạo diễn viết và server đã ký (Phase 5).
+// Chạy độc lập với /api/chat và /api/director. Lỗi / tắt / trượt kiểm định thì vẫn trả 200 với painting: null.
+
+export async function POST(req: Request): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: { code: "BAD_REQUEST" } }, { status: 400 });
+  }
+  const b = (body ?? {}) as { characterId?: unknown; question?: unknown; brief?: unknown; sig?: unknown; budgetMs?: unknown };
+  const character = typeof b.characterId === "string" ? getCharacter(b.characterId) : undefined;
+  if (!character || !character.available) return Response.json({ error: { code: "CHARACTER_UNAVAILABLE" } }, { status: 400 });
+  const brief = sanitizePaintingBrief(b.brief);
+  if (!brief) return Response.json({ error: { code: "BAD_REQUEST" } }, { status: 400 });
+  const question = typeof b.question === "string" ? b.question.trim().slice(0, MAX_QUESTION_CHARS) : "";
+  const sig = b.sig ?? (b.brief as { sig?: unknown } | null)?.sig;
+  if (!verifyPaintingBrief(character.id, question, brief, sig)) {
+    return Response.json({ error: { code: "BAD_SIGNATURE" } }, { status: 400 });
+  }
+
+  const outcome = await generatePainting({
+    characterId: character.id,
+    question,
+    brief,
+    signal: req.signal,
+    overallTimeoutMs: paintingTimeoutMs(b.budgetMs),
+  });
+  console.log(formatPaintingLog(character.id, brief, outcome));
+
+  const res: PaintingResponse = { painting: outcome.painting, reason: outcome.reason };
+  return Response.json(res, { headers: { "Cache-Control": "no-store" } });
+}

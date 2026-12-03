@@ -1,6 +1,7 @@
 import type { ChatTurn } from "@/lib/chatProtocol";
 import type { DirectorResponse, Shot } from "@/lib/directorProtocol";
 import { getImage } from "@/lib/media/catalog";
+import { sanitizePaintingBrief, type SignedPaintingBrief } from "@/lib/paintingProtocol";
 import { sanitizeBrief, type SignedVideoBrief } from "@/lib/videoProtocol";
 
 // Gọi AI Đạo diễn (POST /api/director) song song với lời thoại.
@@ -14,6 +15,8 @@ export interface DirectorResult {
   shot: Shot;
   /** Đề bài tìm video kèm chữ ký của server (chỉ khi công tắc video bật và câu hỏi đáng có video). */
   video: SignedVideoBrief | null;
+  /** Đề bài vẽ tranh AI kèm chữ ký của server (chỉ khi kho không có ảnh và phần vẽ đang bật). */
+  painting: SignedPaintingBrief | null;
 }
 
 export async function requestShot(opts: {
@@ -40,16 +43,21 @@ export async function requestShot(opts: {
       }),
       signal: ac.signal,
     });
-    if (!res.ok) return { shot: NONE, video: null };
+    if (!res.ok) return { shot: NONE, video: null, painting: null };
     const data = (await res.json()) as Partial<DirectorResponse>;
     const shot = data?.shot;
     const brief = opts.video ? sanitizeBrief(data?.video) : null;
     const sig = data?.video?.sig;
     const video = brief && typeof sig === "string" ? { ...brief, sig } : null;
-    if (shot?.kind === "image" && typeof shot.mediaId === "string" && getImage(shot.mediaId)) return { shot, video };
-    return { shot: NONE, video };
+    const pBrief = sanitizePaintingBrief(data?.painting);
+    const pSig = data?.painting?.sig;
+    const painting = pBrief && typeof pSig === "string" ? { ...pBrief, sig: pSig } : null;
+    if (shot?.kind === "image" && typeof shot.mediaId === "string" && getImage(shot.mediaId)) {
+      return { shot, video, painting: null };
+    }
+    return { shot: NONE, video, painting };
   } catch {
-    return { shot: NONE, video: null };
+    return { shot: NONE, video: null, painting: null };
   } finally {
     clearTimeout(timer);
     opts.signal.removeEventListener("abort", onOuter);

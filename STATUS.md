@@ -5,51 +5,41 @@
 - Phase 2 (đủ 4 nhân vật, chất lượng nhập vai, bộ kiểm thử): **Đã xong** (QA: PASS AC lần 7)
 - Phase 3 (AI Đạo diễn + minh họa ảnh tư liệu có ghi nguồn): **Đã xong** (QA: PASS AC lần test đầu)
 - Phase 4 (video: công tắc, tìm và cắt lúc hỏi, phát đúng đoạn): **Đã xong** (QA: PASS AC lần 2, sau khi sửa Bug #1–#5)
-- Phase 4.5 (chuyển AI sang FreeLLMAPI) · Phase 5 (tranh AI dự phòng) · Phase 6 (motion & humanize) · Phase 7 (ổn định, giới hạn tần suất, 18+, URL public): Chưa làm
+- Phase 4.5 (chuyển AI sang FreeLLMAPI): **Đã hủy** (code lưu ở nhánh `phase-4.5-huy`, không dùng lại; giữ Gemini trực tiếp qua key pool)
+- Phase 5 (tranh AI dự phòng): **Đã xong** (QA: PASS AC lần 3, sau khi sửa Bug #1–#2)
+- Phase 6 (motion & humanize) · Phase 7 (ổn định, giới hạn tần suất, 18+, chỉ mục YouTube đầy đủ, URL public): Chưa làm
 
 ## Stack & Lệnh chạy
 - Next.js 16 (App Router, Route Handler) + React 19 + TypeScript, Node.js >= 20.9; Tailwind CSS 4; font Noto Serif + Cormorant Garamond qua `next/font`
-- AI: Gemini trực tiếp qua `@google/genai` (tới hết Phase 4). Chat `gemini-3.5-flash-lite`; đạo diễn chính `gemini-3.1-flash-lite`, dự phòng `gemini-3.5-flash-lite`; cắt video `gemini-3.1-flash-lite`; kiểm định video và giám khảo eval video `gemini-3.5-flash-lite`
-- `npm install` → chép `.env.example` thành `.env`, điền `GEMINI_API_KEYS` → `npm run dev`, hoặc `npm run build` + `npm start` → http://localhost:3000
-- `npm test` (Vitest, 14 file / 149 test) · `npm run typecheck`
-- `npm run eval`: nhập vai 61 câu → `eval/ket-qua.md`
-- `npm run eval:director`: bộ ảnh 32 câu (tắt video) → `eval/dao-dien/ket-qua.md`; bộ video 24 câu → `eval/dao-dien/ket-qua-video.md`. Lọc `DIRECTOR_EVAL_ONLY` / `DIRECTOR_EVAL_CASES`, bỏ phần video `DIRECTOR_EVAL_SKIP_VIDEO=1`
-- `npm run video:index`: dựng chỉ mục video. Đang dùng `VIDEO_INDEX_MODE=rss` (không khóa); `update`/`full` cần `YOUTUBE_API_KEYS`; `seed` + `VIDEO_INDEX_SEED` để thử
-- `npm run do:chu-dau` (`DO_CHU_DAU_CHE_DO=video` để so bật/tắt video) trên server đang chạy → `eval/do-chu-dau(-video).md`
-- `.env` (chỉ server, KHÔNG commit): `GEMINI_API_KEYS` bắt buộc; tùy chọn model/đạo diễn như Phase 3; video: `VIDEO_MODEL`, `VIDEO_VERIFY_MODEL`, `VIDEO_FALLBACK_MODEL`, `VIDEO_ENABLED`, `VIDEO_INDEX_PATH`, `VIDEO_CACHE_PATH`, `VIDEO_BRIEF_SECRET` (khóa ký đề bài; không đặt thì suy từ `GEMINI_API_KEYS`)
+- AI: Gemini trực tiếp qua `@google/genai` (key pool) + Cloudflare Workers AI REST (`@cf/black-forest-labs/flux-1-schnell`, `steps: 3`) cho vẽ tranh dự phòng. Chat `gemini-3.5-flash-lite`; đạo diễn `gemini-3.1-flash-lite` (dự phòng `gemini-3.5-flash-lite`); cắt video `gemini-3.1-flash-lite`; kiểm định video, kiểm tranh Vision và giám khảo eval `gemini-3.5-flash-lite`
+- `npm install` → chép `.env.example` thành `.env`, điền `GEMINI_API_KEYS`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` → `npm run dev` hoặc `npm run build` + `npm start` → http://localhost:3000
+- `npm test` (Vitest, 15 file / 162 test) · `npm run typecheck`
+- `npm run eval` (nhập vai 61 câu → `eval/ket-qua.md`) · `npm run eval:director` (chạy tuần tự: ảnh 32 câu → `ket-qua.md`, video 24 câu → `ket-qua-video.md`, tranh AI 16 câu → `ket-qua-tranh.md`; lọc `DIRECTOR_EVAL_ONLY`/`DIRECTOR_EVAL_CASES`, bỏ qua `DIRECTOR_EVAL_SKIP_VIDEO=1`/`DIRECTOR_EVAL_SKIP_PAINTING=1`)
+- `npm run video:index` (`VIDEO_INDEX_MODE=rss`, 67 video) · `npm run do:chu-dau` (`DO_CHU_DAU_CHE_DO=anh|video|tranh`, hỗ trợ `BASE_URL_OFF`) → `eval/do-chu-dau(-video|-tranh).md`
+- `.env` (chỉ server, KHÔNG commit): `GEMINI_API_KEYS`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (hỗ trợ nhiều cặp cách dấu phẩy); tùy chọn `PAINTING_ENABLED`, `PAINTING_MODEL`, `PAINTING_VERIFY_MODEL`, `PAINTING_STEPS`, `PAINTING_STORE_DIR`, `VIDEO_*`, `DIRECTOR_*`
 
 ## Bản đồ file/thư mục chính (toàn dự án)
-- `src/app/page.tsx` (chọn nhân vật) · `src/app/tro-chuyen/[characterId]/page.tsx` (màn chat)
-- `src/app/api/chat/route.ts` (NDJSON) · `api/director/route.ts` (`{shot, reason, video?}` + ký đề bài) · `api/video/route.ts` (kiểm chữ ký → tìm và cắt, 400 khi ký sai)
-- `src/components/`: `ChatScreen.tsx` (chat, lịch sử, gọi đạo diễn và tìm video, video tới muộn), `IllustrationPanel.tsx`, `VideoIllustration.tsx` (trình phát theo đoạn, thẻ dự phòng), `VideoToggle.tsx`, `MediaViewer.tsx`, `MediaCredit.tsx`, `AiNotice.tsx`
-- `src/lib/`: `characters.ts`, `chatProtocol.ts`, `directorProtocol.ts`, `videoProtocol.ts` (đề bài video, hạn 50 s), `text.ts`
-- `src/lib/media/`: `catalog.ts` (kho ảnh 19 chủ đề), `urls.ts`, `types.ts` (`MediaRef = ảnh | VideoClip`), `video.ts`, `videoText.ts` (tìm kiếm tiếng Việt, trọng tâm, kiểm dấu), `video-sources.json` (11 kênh chính chủ + channelId)
-- `src/lib/server/`: `keyPool.ts`, `chatStream.ts`, `director.ts`, `personas/`; `video/`: `pipeline.ts`, `videoAi.ts`, `videoIndex.ts`, `indexBuilder.ts`, `videoCache.ts`, `briefSign.ts`
-- `src/lib/client/`: `chatClient.ts`, `chatStorage.ts`, `directorClient.ts`, `videoClient.ts`, `videoSetting.ts`, `youtubeApi.ts`
-- `data/` (gitignore): `video-index.json`, `video-cuts.json` · `eval/`, `eval/dao-dien/` · `scripts/` · `tests/`
+- `src/app/page.tsx` · `src/app/tro-chuyen/[characterId]/page.tsx`
+- `src/app/api/`: `chat/route.ts` (NDJSON), `director/route.ts` (`{shot, reason, video?, painting?}` + ký HMAC), `video/route.ts`, `painting/route.ts`, `paintings/[id]/route.ts` (phục vụ ảnh từ server)
+- `src/components/`: `ChatScreen.tsx`, `IllustrationPanel.tsx`, `VideoIllustration.tsx`, `VideoToggle.tsx`, `MediaViewer.tsx`, `MediaCredit.tsx` (`MediaCredit`, `PaintingCredit`), `AiNotice.tsx`
+- `src/lib/`: `characters.ts`, `chatProtocol.ts`, `directorProtocol.ts`, `videoProtocol.ts` (hạn 50 s), `paintingProtocol.ts` (hạn 30 s), `text.ts`
+- `src/lib/media/`: `catalog.ts` (19 chủ đề / 33 ảnh), `urls.ts`, `types.ts` (`MediaRef = image | VideoClip | PaintingRef`), `painting.ts`, `video.ts`, `videoText.ts`, `video-sources.json` (11 kênh)
+- `src/lib/server/`: `keyPool.ts`, `chatStream.ts`, `director.ts`, `personas/`; `video/`: `pipeline.ts`, `videoAi.ts`, `videoIndex.ts`, `indexBuilder.ts`, `videoCache.ts`, `briefSign.ts`; `painting/`: `pipeline.ts`, `paintingAi.ts`, `paintingStore.ts`, `eraStyle.ts`, `briefSign.ts`
+- `src/lib/client/`: `chatClient.ts`, `chatStorage.ts`, `directorClient.ts`, `videoClient.ts`, `paintingClient.ts`, `videoSetting.ts`, `youtubeApi.ts`
+- `data/` (gitignore): `video-index.json`, `video-cuts.json`, `paintings/` (`<id>.jpg`, `index.json`) · `eval/`, `eval/dao-dien/` · `scripts/` · `tests/`
 
 ## Thư viện & Quyết định kỹ thuật quan trọng (cộng dồn)
-- Khóa API chỉ ở `src/lib/server/*`; lỗi minh họa không bao giờ làm hỏng lời thoại
-- Đạo diễn (Phase 3): gửi song song có trễ 1,5 s, tối đa 3 lần, cả lượt 9 s; mỗi model một key pool. Log tách "1 lần gọi + N lần gọi thêm"
-- Ảnh: chỉ Wikimedia Commons, kho đã duyệt, AI chỉ chọn mã chủ đề; CSP `img-src` có thêm `i.ytimg.com`
-- Video (Phase 4) tìm và cắt lúc hỏi, không có kho clip: công tắc mặc định tắt (`dvhk:video:v1`); đạo diễn viết đề bài (query, focus, years, avoid, topicId) trong CÙNG lượt gọi, server ký HMAC; trình duyệt gọi đạo diễn sau chữ đầu (tối đa chờ 1,5 s)
-- `/api/video`: bộ nhớ đệm → BM25 tiếng Việt (bỏ dấu, cặp âm tiết, tên gọi khác) lấy 5 ứng viên → oEmbed (gỡ thì bỏ) → tối đa 2 video, mỗi video 1 lần AI cắt (fps 0.5, 15–90 s) + 1 lần AI kiểm định đoạn cắt (đúng chủ đề, trọng tâm, thời kỳ) → luật cứng (nhắc trọng tâm, không nhắc từ cần tránh / năm đời sau, chú thích đủ dấu, mất dấu thì thay hoặc bỏ). Hạn: video hiện chậm nhất 50 s từ lúc hỏi (server ≤ 45 s)
-- Bộ nhớ đệm đoạn cắt: khóa theo chủ đề, có video giữ 30 ngày, "không có" giữ 12 giờ; đổi luật thì tăng `CACHE_RULES_VERSION` (đang 4)
-- Chỉ mục: 11 kênh chính chủ, không dùng search.list; dữ liệu quá 30 ngày làm mới (RSS/oEmbed hoặc videos.list) hoặc xóa. Lần dựng cuối (29/11): 67 video, quota 0 đơn vị (RSS)
-- Phát: IFrame API tải khi bấm phát, `youtube-nocookie.com` (CSP `frame-src` chỉ host này), start/end + canh mốc cuối, ẩn trình phát tới khi chạy được; lỗi / chặn nhúng → ảnh + dòng ngắn + link gốc; video không cho nhúng → thẻ mở YouTube đúng mốc. Đổi minh họa thì xóa trạng thái phát
-- Video tới muộn (đã hỏi câu mới) gắn vào lượt cũ, không chiếm vùng minh họa; lịch sử lưu cả video
-- Eval video: giám khảo độc lập theo mô tả đúng, bỏ phiếu đa số (tối đa 3), phiếu chia được đánh dấu, phiếu hòa / link "không rõ" tính lỗi hạ tầng
+- Khóa API chỉ ở `src/lib/server/*`; lỗi minh họa không bao giờ làm hỏng lời thoại. Trình duyệt gọi đạo diễn sau chữ đầu (tối đa chờ 1,5 s) để không chậm TTFT
+- Thứ tự lùi: `video → ảnh tư liệu → tranh AI → không minh họa`. Đạo diễn viết đề bài video và đề bài vẽ (chỉ khi `topic === "none"`) trong CÙNG 1 lượt gọi AI, server ký HMAC
+- Ảnh tư liệu: chỉ Wikimedia Commons, kho đã duyệt; CSP `img-src 'self' data: blob:` + Wikimedia + `i.ytimg.com`
+- Video (Phase 4): BM25 + oEmbed + tối đa 2 video (cắt fps 0.5, kiểm định + luật cứng), cache `video-cuts.json` (30 ngày / 12 giờ, `CACHE_RULES_VERSION = 4`), IFrame `youtube-nocookie.com`; video tới muộn gắn vào lượt cũ
+- Tranh AI dự phòng (Phase 5): chỉ vẽ khi kho không có ảnh và câu hỏi đáng vẽ; tổng cộng tối đa +2 lần gọi AI (1 vẽ Cloudflare FLUX dùng prompt thuần tích cực theo triều đại + 1 Gemini Vision kiểm 5 lỗi cấm AC3). Tranh đạt giữ 30 ngày, kết quả loại giữ 60 s (`PAINTING_RULES_VERSION = 3`), trần `100 MB` / `300 tranh` dọn theo LRU; phục vụ qua `/api/paintings/[id]`, `localStorage` chỉ lưu `{id, caption}` (~150 B/lượt). Luôn hiện nhãn `"Tranh minh họa do AI vẽ — không phải tư liệu lịch sử"` ở cả khung nhỏ (kể cả 375 px) lẫn `MediaViewer`. Khi bật video: tranh hiện trước, video tới sau thì thay vào
 
 ## Mock tạm / Nợ kỹ thuật / Điểm lệch PLAN.md
-- Chỉ mục dựng bằng RSS (Manager chốt, không khóa YouTube): RSS chỉ có 15 video mới nhất mỗi kênh → chỉ mục nhỏ (67 video, gồm 8 video mồi), phải chạy `video:index` định kỳ để dày lên; nhiều chủ đề chưa có video (vd Diên Hồng, Phượng Hoàng Trung Đô) → lùi về ảnh. Eval video dao động 79–92% giữa các lần chạy
-- `channelId` 11 kênh tra tay một lần trên trình duyệt (`video-sources.json`)
-- Nhãn loại video do AI gán có thể khác giữa các lần cắt (luôn là nhãn "không phải tư liệu gốc" khi dựng lại / hoạt hình)
-- Video có bật kiếm tiền vẫn có thể có quảng cáo; request trong khung YouTube nằm ngoài CSP của app
-- Chưa giới hạn tần suất cho chat, đạo diễn, `/api/video` (Phase 7); chưa có bước 18+ và thông báo dữ liệu (Phase 7)
-- Kho ảnh 19 chủ đề; chưa có ảnh cho Hịch tướng sĩ, Vân Đồn, Diên Hồng, Chi Lăng (chờ tranh AI Phase 5)
-- `gemini-3.1-flash-lite` hay 503 / chậm; Gemini thỉnh thoảng ngắt luồng chat khi quá tải (INTERRUPTED)
-- Khóa #6, #7 trong `.env` bị Google trả 403; key pool chỉ nằm trong bộ nhớ tiến trình
-- Bug #11 [NGOÀI AC], hoãn: kiểm tra cứng eval đánh trượt lời đáp đúng nhưng không có từ xưng hô
-- Bug #13 [NGOÀI AC], hoãn (Phase 7): Nguyễn Trãi đôi khi tự xưng "ta" hoặc dính chữ khi lọc chữ Hán
-- Giám khảo LLM có lúc dễ dãi / nhiễu → vẫn đọc bảng kết quả; ca chỉ đạt 2/3 phiếu cần người đọc lại
-- Số đo chữ đầu Phase 4 (QA lần 2): tắt 1,03 s / bật 1,09 s (chênh +0,06 s)
+- Chỉ mục video dựng bằng RSS (67 video, gồm 8 video mồi); nhiều chủ đề chưa có video (vd Diên Hồng, Phượng Hoàng Trung Đô) → lùi về ảnh/tranh AI; chờ dựng chỉ mục đầy đủ bằng YouTube Data API ở Phase 7
+- Cloudflare Workers AI gói miễn phí giới hạn 10.000 Neurons/ngày/tài khoản (~74 tranh 3-step/ngày, reset 00:00 UTC); `paintingAi.ts` hỗ trợ xoay vòng nhiều tài khoản qua dấu phẩy trong `.env`
+- FLUX thỉnh thoảng tự thêm chữ ký/triện giả nhỏ ở góc hoặc nhầm bối cảnh Đông Á → bị bộ kiểm tranh Gemini Vision chủ động loại về "không minh họa" (không vẽ lại để giữ trần +2 lần gọi AI)
+- Chưa giới hạn tần suất cho chat, đạo diễn, `/api/video`, `/api/painting` (Phase 7); chưa có bước 18+ và thông báo dữ liệu (Phase 7)
+- `gemini-3.1-flash-lite` hay 503/chậm; key pool & cooldown Cloudflare chỉ nằm trong bộ nhớ tiến trình; video có bật kiếm tiền vẫn có thể hiện quảng cáo của YouTube
+- Bug #11 [NGOÀI AC] và Bug #13 [NGOÀI AC] (Nguyễn Trãi đôi khi tự xưng "ta" hoặc dính chữ khi lọc chữ Hán) hoãn xử lý ở Phase 7
+- Số đo Phase 5 (QA lần 3): `npm run eval` 61/61 (100%); `eval:director` ảnh 32/32 (100%), video 20/24 (83%), tranh AI QĐ 16/16 (100%), Vision 9/10 (90%), 0 vi phạm điều cấm; `do:chu-dau` (tranh) TẮT 0,76 s / BẬT 0,74 s (chênh -0,02 s)

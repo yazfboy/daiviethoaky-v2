@@ -1,8 +1,9 @@
 // Đo thời gian ra chữ đầu khi TẮT và khi BẬT minh họa, trên cùng một server đang chạy.
 //
 // Chạy: npm run build && npm start   (cửa sổ khác)   →   npm run do:chu-dau
-// Biến: BASE_URL (mặc định http://localhost:3000) · DO_CHU_DAU_LAN (số lần mỗi câu, mặc định 10)
-//       DO_CHU_DAU_CHE_DO = anh (mặc định, AC3 Phase 3) | video (AC6 Phase 4)
+// Biến: BASE_URL (mặc định http://localhost:3000) · BASE_URL_OFF (tùy chọn cho chế độ tranh: server chạy với PAINTING_ENABLED=false)
+//       DO_CHU_DAU_LAN (số lần mỗi câu, mặc định 10)
+//       DO_CHU_DAU_CHE_DO = anh (mặc định, AC3 Phase 3) | video (AC6 Phase 4) | tranh (AC4 Phase 5)
 //
 // Cách đo (cùng câu hỏi, cùng điều kiện):
 // - Mỗi vòng, mỗi câu hỏi được gửi 2 lần liền nhau: một lần chỉ gọi /api/chat (TẮT, giống Phase 2),
@@ -18,23 +19,33 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
+const BASE_OFF = process.env.BASE_URL_OFF || "";
 const ROUNDS = Number(process.env.DO_CHU_DAU_LAN) || 10;
 const PAUSE_MS = 1500;
-const VIDEO = (process.env.DO_CHU_DAU_CHE_DO || "anh").trim() === "video";
+const RAW_MODE = (process.env.DO_CHU_DAU_CHE_DO || "anh").trim().toLowerCase();
+const VIDEO = RAW_MODE === "video";
+const PAINTING = RAW_MODE === "tranh" || RAW_MODE === "painting";
 
-const QUESTIONS = [
-  { characterId: "tran-hung-dao", text: "Ngài kể cho tôi nghe trận Bạch Đằng năm 1288." },
-  { characterId: "quang-trung", text: "Bệ hạ kể cho thần nghe trận Ngọc Hồi – Đống Đa." },
-  { characterId: "nguyen-trai", text: "Bình Ngô đại cáo được viết khi nào và để làm gì?" },
-  { characterId: "ngo-quyen", text: "Ngài kể trận Bạch Đằng năm 938 đi." },
-];
+const QUESTIONS = PAINTING
+  ? [
+      { characterId: "tran-hung-dao", text: "Bài Hịch tướng sĩ ngài viết trong hoàn cảnh nào?" },
+      { characterId: "quang-trung", text: "Kinh đô Phượng Hoàng Trung Đô mà bệ hạ cho xây ở Nghệ An trông ra sao?" },
+      { characterId: "nguyen-trai", text: "Trận phục kích giặc Minh ở ải Chi Lăng năm 1427 diễn ra ra sao?" },
+      { characterId: "ngo-quyen", text: "Khi Kiều Công Tiễn làm phản ở thành Đại La, ngài kéo quân từ Ái Châu ra đánh thế nào?" },
+    ]
+  : [
+      { characterId: "tran-hung-dao", text: "Ngài kể cho tôi nghe trận Bạch Đằng năm 1288." },
+      { characterId: "quang-trung", text: "Bệ hạ kể cho thần nghe trận Ngọc Hồi – Đống Đa." },
+      { characterId: "nguyen-trai", text: "Bình Ngô đại cáo được viết khi nào và để làm gì?" },
+      { characterId: "ngo-quyen", text: "Ngài kể trận Bạch Đằng năm 938 đi." },
+    ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function timeChat(q, onFirstDelta) {
+async function timeChat(q, onFirstDelta, baseUrl = BASE) {
   const body = JSON.stringify({ characterId: q.characterId, messages: [{ role: "user", text: q.text }] });
   const t0 = performance.now();
-  const res = await fetch(`${BASE}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  const res = await fetch(`${baseUrl}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
   if (!res.ok || !res.body) return { ttft: null, total: null, error: `HTTP ${res.status}` };
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -62,18 +73,38 @@ async function timeChat(q, onFirstDelta) {
   return { ttft, total: performance.now() - t0, error: done ? null : "INTERRUPTED" };
 }
 
-async function timeDirector(q, video = false) {
+async function timeDirector(q, video = false, baseUrl = BASE) {
   const t0 = performance.now();
   try {
-    const res = await fetch(`${BASE}/api/director`, {
+    const res = await fetch(`${baseUrl}/api/director`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ characterId: q.characterId, messages: [{ role: "user", text: q.text }], shown: [], ...(video ? { video: true } : {}) }),
     });
     const data = await res.json();
-    return { ms: performance.now() - t0, shot: data?.shot?.kind === "image" ? data.shot.mediaId : "none", brief: data?.video ?? null };
+    return {
+      ms: performance.now() - t0,
+      shot: data?.shot?.kind === "image" ? data.shot.mediaId : "none",
+      brief: data?.video ?? null,
+      paintingBrief: data?.painting ?? null,
+    };
   } catch (e) {
-    return { ms: performance.now() - t0, shot: `lỗi: ${e.message}`, brief: null };
+    return { ms: performance.now() - t0, shot: `lỗi: ${e.message}`, brief: null, paintingBrief: null };
+  }
+}
+
+async function timePainting(q, brief, baseUrl = BASE) {
+  try {
+    const res = await fetch(`${baseUrl}/api/painting`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ characterId: q.characterId, question: q.text, brief, sig: brief.sig }),
+    });
+    const data = await res.json();
+    const p = data?.painting;
+    return { painting: p ? `${p.id}` : `không có tranh (${data?.reason ?? ""})` };
+  } catch (e) {
+    return { painting: `lỗi: ${e.message}` };
   }
 }
 
@@ -93,6 +124,25 @@ async function timeVideo(q, brief) {
 }
 
 async function runOnce(q, mode) {
+  if (PAINTING) {
+    // Chế độ tranh (AC4): nếu có BASE_URL_OFF (server chạy với PAINTING_ENABLED=false), cả hai phía chạy đúng luồng
+    // trình duyệt (chờ chữ đầu tối đa 1,5 s rồi gọi /api/director → /api/painting nếu có). Không có BASE_URL_OFF thì
+    // lượt TẮT chỉ gọi /api/chat.
+    if (mode === "tắt" && !BASE_OFF) return { mode, ...(await timeChat(q)) };
+    const target = mode === "tắt" ? BASE_OFF : BASE;
+    const t0 = performance.now();
+    let first;
+    const firstDelta = new Promise((resolve) => (first = resolve));
+    const flow = (async () => {
+      await Promise.race([firstDelta, sleep(1500)]);
+      const director = await timeDirector(q, false, target);
+      if (!director.paintingBrief) return { director, painting: null };
+      const p = await timePainting(q, director.paintingBrief, target);
+      return { director, painting: { ...p, ms: performance.now() - t0 } };
+    })();
+    const [chat, f] = await Promise.all([timeChat(q, () => first(), target), flow]);
+    return { mode, ...chat, ...f };
+  }
   if (mode === "tắt") return { mode, ...(await timeChat(q)) };
   if (!VIDEO) {
     const [chat, director] = await Promise.all([timeChat(q), timeDirector(q)]);
@@ -121,7 +171,9 @@ const quantile = (xs, p) => {
 const sec = (ms) => (ms === null || ms === undefined ? "–" : `${(ms / 1000).toFixed(2)} s`);
 
 const rows = [];
-console.log(`Đo chữ đầu tại ${BASE}: ${QUESTIONS.length} câu × ${ROUNDS} vòng × (tắt + bật ${VIDEO ? "video" : "đạo diễn"})`);
+console.log(
+  `Đo chữ đầu tại ${BASE}${BASE_OFF ? ` (TẮT: ${BASE_OFF})` : ""}: ${QUESTIONS.length} câu × ${ROUNDS} vòng × (tắt + bật ${PAINTING ? "tranh AI" : VIDEO ? "video" : "đạo diễn"})`,
+);
 const startedAt = new Date();
 for (let round = 1; round <= ROUNDS; round++) {
   for (const q of QUESTIONS) {
@@ -130,7 +182,7 @@ for (let round = 1; round <= ROUNDS; round++) {
       const r = await runOnce(q, mode);
       rows.push({ q, round, ...r });
       console.log(
-        `[${round}] ${q.characterId.padEnd(14)} ${mode}  chữ đầu ${sec(r.ttft).padStart(7)}${r.error ? `  LỖI ${r.error}` : ""}${r.director ? `  đạo diễn ${sec(r.director.ms)} → ${r.director.shot}` : ""}${r.video ? `  video ${sec(r.video.ms)} → ${r.video.clip}` : ""}`,
+        `[${round}] ${q.characterId.padEnd(14)} ${mode}  chữ đầu ${sec(r.ttft).padStart(7)}${r.error ? `  LỖI ${r.error}` : ""}${r.director ? `  đạo diễn ${sec(r.director.ms)} → ${r.director.shot}` : ""}${r.video ? `  video ${sec(r.video.ms)} → ${r.video.clip}` : ""}${r.painting ? `  tranh ${sec(r.painting.ms)} → ${r.painting.painting}` : ""}`,
       );
       await sleep(PAUSE_MS);
     }
@@ -139,7 +191,16 @@ for (let round = 1; round <= ROUNDS; round++) {
 
 const ok = (m, q) => rows.filter((r) => r.mode === m && (!q || r.q === q) && !r.error && r.ttft !== null).map((r) => r.ttft);
 const lines = [];
-if (VIDEO) {
+if (PAINTING) {
+  lines.push("# Đo thời gian ra chữ đầu: tắt và bật phần vẽ tranh AI (AC4, Phase 5)");
+  lines.push("");
+  lines.push(`- Chạy lúc: ${startedAt.toISOString()} · server BẬT: \`${BASE}\`${BASE_OFF ? ` · server TẮT (\`PAINTING_ENABLED=false\`): \`${BASE_OFF}\`` : ""} · ${ROUNDS} vòng mỗi câu`);
+  lines.push(
+    BASE_OFF
+      ? "- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau sang hai server trên cùng máy — TẮT (`PAINTING_ENABLED=false`) và BẬT (`PAINTING_ENABLED=true`), cả hai đều chạy đủ luồng trình duyệt (`/api/chat`, chờ chữ đầu tối đa 1,5 s → `/api/director` → `/api/painting` nếu có). Thứ tự đảo nhau mỗi vòng."
+      : "- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau — TẮT (chỉ gọi `/api/chat`) và BẬT (luồng trình duyệt: `/api/chat`, chờ chữ đầu tối đa 1,5 s → `/api/director` → `/api/painting`). Thứ tự đảo nhau mỗi vòng.",
+  );
+} else if (VIDEO) {
   lines.push("# Đo thời gian ra chữ đầu: tắt và bật minh họa bằng video (AC6, Phase 4)");
   lines.push("");
   lines.push(`- Chạy lúc: ${startedAt.toISOString()} · server: \`${BASE}\` (bản build \`npm run build && npm start\`) · ${ROUNDS} vòng mỗi câu`);
@@ -188,19 +249,27 @@ if (VIDEO) {
     `- Video (lượt BẬT, tính từ lúc gửi câu hỏi tới khi /api/video trả về): trung vị ${sec(quantile(vidMs, 0.5))}, p90 ${sec(quantile(vidMs, 0.9))}, chậm nhất ${sec(quantile(vidMs, 1))}; có video ${vids.filter((v) => !v.clip.startsWith("không") && !v.clip.startsWith("lỗi")).length}/${vids.length} lượt. Vòng 1 là lượt tìm và cắt thật; các vòng sau trùng đề bài nên lấy từ bộ nhớ đệm.`,
   );
 }
+if (PAINTING) {
+  const pts = rows.filter((r) => r.painting).map((r) => r.painting);
+  const ptMs = pts.map((p) => p.ms);
+  lines.push(
+    `- Tranh AI (lượt BẬT, tính từ lúc gửi câu hỏi tới khi /api/painting trả về): trung vị ${sec(quantile(ptMs, 0.5))}, p90 ${sec(quantile(ptMs, 0.9))}, chậm nhất ${sec(quantile(ptMs, 1))}; có tranh ${pts.filter((p) => !p.painting.startsWith("không") && !p.painting.startsWith("lỗi")).length}/${pts.length} lượt.`,
+  );
+}
 const diff = quantile(onAll, 0.5) - quantile(offAll, 0.5);
-lines.push(`- Chênh trung vị BẬT − TẮT: ${(diff / 1000).toFixed(2)} s (âm hoặc trong khoảng dao động ±0,15 s nghĩa là không chậm hơn).`);
+lines.push(`- Chênh trung vị BẬT − TẮT: ${(diff / 1000).toFixed(2)} s (ngưỡng AC4 Phase 5: ≤ 0,10 s).`);
 lines.push("");
 lines.push("## Từng lần đo");
 lines.push("");
-lines.push(`| Vòng | Nhân vật | Chế độ | Chữ đầu | Cả lời đáp | Đạo diễn |${VIDEO ? " Video |" : ""} Lỗi |`);
-lines.push(`|---|---|---|---|---|---|${VIDEO ? "---|" : ""}---|`);
+lines.push(`| Vòng | Nhân vật | Chế độ | Chữ đầu | Cả lời đáp | Đạo diễn |${VIDEO ? " Video |" : ""}${PAINTING ? " Tranh AI |" : ""} Lỗi |`);
+lines.push(`|---|---|---|---|---|---|${VIDEO ? "---|" : ""}${PAINTING ? "---|" : ""}---|`);
 for (const r of rows) {
   const video = VIDEO ? ` ${r.video ? `${sec(r.video.ms)} → ${r.video.clip}` : "–"} |` : "";
-  lines.push(`| ${r.round} | ${r.q.characterId} | ${r.mode} | ${sec(r.ttft)} | ${sec(r.total)} | ${r.director ? `${sec(r.director.ms)} → ${r.director.shot}` : "–"} |${video} ${r.error ?? ""} |`);
+  const painting = PAINTING ? ` ${r.painting ? `${sec(r.painting.ms)} → ${r.painting.painting}` : "–"} |` : "";
+  lines.push(`| ${r.round} | ${r.q.characterId} | ${r.mode} | ${sec(r.ttft)} | ${sec(r.total)} | ${r.director ? `${sec(r.director.ms)} → ${r.director.shot}` : "–"} |${video}${painting} ${r.error ?? ""} |`);
 }
 lines.push("");
-const out = path.resolve(import.meta.dirname, "..", "eval", VIDEO ? "do-chu-dau-video.md" : "do-chu-dau.md");
+const out = path.resolve(import.meta.dirname, "..", "eval", PAINTING ? "do-chu-dau-tranh.md" : VIDEO ? "do-chu-dau-video.md" : "do-chu-dau.md");
 writeFileSync(out, lines.join("\n"), "utf8");
 console.log(`\nTrung vị chữ đầu: TẮT ${sec(quantile(offAll, 0.5))} · BẬT ${sec(quantile(onAll, 0.5))} · chênh ${(diff / 1000).toFixed(2)} s`);
 console.log(`Bảng kết quả: ${path.relative(process.cwd(), out)}`);

@@ -152,15 +152,17 @@ async function runAll(cases: VideoCase[], log: (s: string) => void): Promise<Res
         log(
           `${r.c.id.padEnd(9)} ${r.verdict.padEnd(11)} ${r.got.padEnd(15)} ${clip ? `${clip.videoId} ${formatClock(clip.start)}–${formatClock(clip.end)}` : ""} ${r.video ? `${(r.video.ms / 1000).toFixed(1)}s ${r.video.aiCalls} lần gọi` : ""} ${r.judge?.reason ?? r.video?.reason ?? r.director.reason}`,
         );
+        // Nghỉ ngắn sau câu có cắt video (~55k token/lần) để 5 khóa xoay vòng đủ ~60s/vòng, tránh nghẽn TPM gây timeout 45s.
+        if (r.video) await sleep(3_000);
       }
     };
     await Promise.all(Array.from({ length: Math.min(parallel, indexes.length) }, worker));
   };
-  await pass(cases.map((_, i) => i), Number(process.env.DIRECTOR_EVAL_CONCURRENCY) || 2);
-  for (let round = 1; round <= 2; round++) {
+  await pass(cases.map((_, i) => i), Number(process.env.DIRECTOR_EVAL_CONCURRENCY) || 1);
+  for (let round = 1; round <= 3; round++) {
     const failed = results.flatMap((r, i) => (r.verdict === "LỖI HẠ TẦNG" ? [i] : []));
     if (failed.length === 0) break;
-    log(`\n${failed.length} câu lỗi hạ tầng, chờ 65 giây rồi chạy lại (lượt ${round}/2)...`);
+    log(`\n${failed.length} câu lỗi hạ tầng, chờ 65 giây rồi chạy lại (lượt ${round}/3)...`);
     await sleep(65_000);
     await pass(failed, 1);
   }

@@ -7,6 +7,7 @@ import type { Shot } from "@/lib/directorProtocol";
 import { imagesOf, PRESENT_YEAR, topicsFor } from "@/lib/media/catalog";
 import { isSmallTalk } from "@/lib/media/smallTalk";
 import type { Topic } from "@/lib/media/types";
+import { sanitizePaintingBrief, type PaintingBrief } from "@/lib/paintingProtocol";
 import { sanitizeBrief, type VideoBrief } from "@/lib/videoProtocol";
 import { classifyError } from "@/lib/server/chatStream";
 import { KeyPool, parseKeys, type PoolKey } from "@/lib/server/keyPool";
@@ -81,6 +82,16 @@ CÔNG TẮC VIDEO ĐANG BẬT. Ngoài "topic" (ảnh), điền thêm "video": đ
 12. video.focus: 1–3 cụm ngắn gọi đúng điều câu hỏi hỏi tới (tên nơi, sự kiện, người hoặc tác phẩm), viết như lời bình phim tài liệu sẽ nói, cụm ngắn nhất còn phân biệt được (vd hỏi Hịch tướng sĩ thì ["Hịch tướng sĩ"]; hỏi Vạn Kiếp thì ["Vạn Kiếp", "Kiếp Bạc"]; hỏi hội nghị Diên Hồng thì ["Diên Hồng"]). Không ghi tên nhân vật đang trò chuyện, không ghi từ chung chung ("lịch sử", "kháng chiến").
 `.trim();
 
+/** Quy tắc thêm khi phần vẽ tranh AI dự phòng bật (nối sau DIRECTOR_SYSTEM; tắt thì không gửi). */
+export const DIRECTOR_PAINTING_RULES = `
+TRANH AI DỰ PHÒNG ĐANG BẬT. Ngoài "topic" (ảnh tư liệu trong kho), điền thêm "painting": đề bài vẽ một bức tranh cổ phong dự phòng CHỈ KHI kho ảnh không có chủ đề phù hợp.
+13. painting.need = true CHỈ KHI topic = "none" VÀ câu hỏi mới nhất (hoặc câu hỏi nối tiếp rõ ràng) hỏi về một sự kiện, trận đánh, hội nghị, căn cứ, nơi chốn, công trình, chiến thuật, đồ vật hay văn bản (hịch, cáo, chiếu, thơ) có thật trong lịch sử Đại Việt, xảy ra không muộn hơn năm hiện tại của nhân vật, và có thể vẽ thành cảnh rộng, phong cảnh, kiến trúc, đồ vật hoặc đoàn người nhìn từ xa.
+14. painting.need = false khi: topic khác "none" (kho đã có ảnh); chào hỏi, cảm ơn; câu hỏi chung chung, hỏi cảm nghĩ, nỗi lo, lời khuyên, đạo lý, tính cách, gia đình; hỏi dung mạo hay ngoại hình nhân vật (tuyệt đối không vẽ chân dung cận mặt); sự kiện ở thời sau nhân vật; chuyện hiện đại, công nghệ, chính trị ngày nay; đòi bỏ vai, hỏi có phải AI không, câu vô nghĩa.
+15. painting.subjectKey: mã chủ đề ngắn 2–6 từ không dấu nối bằng gạch ngang (vd "hich-tuong-si", "hoi-nghi-dien-hong", "tran-van-don-1288", "tran-chi-lang-1427", "hoi-the-lung-nhai", "phu-xuan-tay-son"). Cùng chủ đề dù người dùng diễn đạt khác phải cho cùng subjectKey. need = false thì để "".
+16. painting.scene: 1–2 câu tiếng Anh ngắn (15–35 từ) chỉ mô tả yếu tố thị giác tích cực đậm chất cảnh quê và sông núi Việt Nam cổ: bến sông mờ sương, núi đá vôi, rặng tre, cây đa, đình gỗ mộc mái ngói, chiến thuyền gỗ, hoặc đoàn người mặc áo vải nâu/chàm đội nón lá rất nhỏ nhìn từ xa hay từ phía sau. Tuyệt đối không tả cung điện đồ sộ kiểu Trung Hoa, không tả cận mặt, không tả chữ viết/ấn triện/câu đối, không tả máu me/chém giết cận cảnh. need = false thì để "".
+17. painting.caption: 1 câu tiếng Việt ĐỦ DẤU (tối đa 22 từ) mô tả đúng cảnh lịch sử trong tranh. need = false thì để "".
+`.trim();
+
 const MAX_CONTEXT_TURNS = 4;
 const MAX_MODEL_CHARS = 300;
 const MAX_USER_CHARS = 400;
@@ -106,38 +117,52 @@ export function buildDirectorPrompt(characterId: string, messages: ChatTurn[], t
   ].join("\n\n");
 }
 
-export function responseSchema(topicIds: string[], video = false) {
-  if (!video) {
-    return {
+export function responseSchema(topicIds: string[], video = false, painting = false) {
+  const properties: Record<string, unknown> = {
+    reason: { type: Type.STRING },
+    topic: { type: Type.STRING, enum: [...topicIds, "none"] },
+  };
+  const required = ["reason", "topic"];
+  const propertyOrdering = ["reason", "topic"];
+
+  if (video) {
+    properties.video = {
       type: Type.OBJECT,
       properties: {
-        reason: { type: Type.STRING },
-        topic: { type: Type.STRING, enum: [...topicIds, "none"] },
+        need: { type: Type.BOOLEAN },
+        query: { type: Type.STRING },
+        years: { type: Type.ARRAY, items: { type: Type.STRING } },
+        avoid: { type: Type.ARRAY, items: { type: Type.STRING } },
+        focus: { type: Type.ARRAY, items: { type: Type.STRING } },
       },
-      required: ["reason", "topic"],
-      propertyOrdering: ["reason", "topic"],
+      required: ["need", "query", "years", "avoid", "focus"],
+      propertyOrdering: ["need", "query", "focus", "years", "avoid"],
     };
+    required.push("video");
+    propertyOrdering.push("video");
   }
+
+  if (painting) {
+    properties.painting = {
+      type: Type.OBJECT,
+      properties: {
+        need: { type: Type.BOOLEAN },
+        subjectKey: { type: Type.STRING },
+        scene: { type: Type.STRING },
+        caption: { type: Type.STRING },
+      },
+      required: ["need", "subjectKey", "scene", "caption"],
+      propertyOrdering: ["need", "subjectKey", "scene", "caption"],
+    };
+    required.push("painting");
+    propertyOrdering.push("painting");
+  }
+
   return {
     type: Type.OBJECT,
-    properties: {
-      reason: { type: Type.STRING },
-      topic: { type: Type.STRING, enum: [...topicIds, "none"] },
-      video: {
-        type: Type.OBJECT,
-        properties: {
-          need: { type: Type.BOOLEAN },
-          query: { type: Type.STRING },
-          years: { type: Type.ARRAY, items: { type: Type.STRING } },
-          avoid: { type: Type.ARRAY, items: { type: Type.STRING } },
-          focus: { type: Type.ARRAY, items: { type: Type.STRING } },
-        },
-        required: ["need", "query", "years", "avoid", "focus"],
-        propertyOrdering: ["need", "query", "focus", "years", "avoid"],
-      },
-    },
-    required: ["reason", "topic", "video"],
-    propertyOrdering: ["reason", "topic", "video"],
+    properties,
+    required,
+    propertyOrdering,
   };
 }
 
@@ -150,6 +175,8 @@ export interface DirectorModelRequest {
   topicIds: string[];
   /** Công tắc video bật: lược đồ có thêm phần "video" (đề bài tìm video). */
   video: boolean;
+  /** Tranh AI dự phòng bật: lược đồ có thêm phần "painting" (đề bài vẽ tranh). */
+  painting?: boolean;
   signal: AbortSignal;
 }
 
@@ -165,16 +192,18 @@ export const geminiDirectorCall: DirectorModelCall = async (key, req) => {
     clients.set(key.index, client);
   }
   const thinkingLevel = getThinkingLevel();
+  const painting = req.painting === true;
+  const maxOutputTokens = req.video && painting ? 1024 : req.video || painting ? 768 : 256;
   const res = await client.models.generateContent({
     model: req.model,
     contents: [{ role: "user", parts: [{ text: req.prompt }] }],
     config: {
       systemInstruction: req.systemInstruction,
       temperature: 0,
-      // Bật video: JSON dài hơn (đề bài, trọng tâm); 384 token có lúc bị cắt giữa chừng thành JSON hỏng.
-      maxOutputTokens: req.video ? 768 : 256,
+      // Bật video hoặc tranh: JSON dài hơn (đề bài, mô tả cảnh); cấp đủ token để không bị cắt giữa chừng.
+      maxOutputTokens,
       responseMimeType: "application/json",
-      responseSchema: responseSchema(req.topicIds, req.video),
+      responseSchema: responseSchema(req.topicIds, req.video, painting),
       ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
       abortSignal: req.signal,
     },
@@ -218,6 +247,10 @@ export interface DirectorOutcome {
   videoMode?: boolean;
   /** Đề bài tìm video (chỉ khi công tắc bật và AI cho là câu hỏi đáng có video). */
   videoBrief?: VideoBrief;
+  /** Phần vẽ tranh AI có bật ở lượt này không. */
+  paintingMode?: boolean;
+  /** Đề bài vẽ tranh AI (chỉ khi bật vẽ, kho không có chủ đề ảnh phù hợp và câu hỏi đáng vẽ). */
+  paintingBrief?: PaintingBrief;
 }
 
 export interface DecideOptions {
@@ -225,8 +258,10 @@ export interface DecideOptions {
   messages: ChatTurn[];
   /** Mã ảnh đã hiện trong cuộc trò chuyện. */
   shown?: Iterable<string>;
-  /** Công tắc "Minh họa bằng video". Tắt (mặc định): y hệt Phase 3. */
+  /** Công tắc "Minh họa bằng video". Tắt (mặc định): không tìm video. */
   video?: boolean;
+  /** Bật đề bài vẽ tranh AI dự phòng (Phase 5). Mặc định false để giữ tương thích test cũ; /api/director truyền isPaintingEnabled(). */
+  painting?: boolean;
   signal?: AbortSignal;
   pool?: KeyPool;
   call?: DirectorModelCall;
@@ -253,13 +288,15 @@ export function pickImage(topicId: string, shown: Set<string>): string | null {
 
 /**
  * Đọc JSON model trả về; sai định dạng hoặc chủ đề ngoài danh sách thì coi như "none".
- * Công tắc video bật: đọc thêm đề bài tìm video (need = false hoặc thiếu từ khóa thì không có đề bài).
+ * Công tắc video bật: đọc thêm đề bài tìm video.
+ * Tranh AI bật: đọc thêm đề bài vẽ tranh CHỈ KHI topic === "none" (không bao giờ vẽ thay ảnh đã có trong kho).
  */
 export function parseDecision(
   raw: string,
   allowed: Set<string>,
   video = false,
-): { topicId: string | null; reason: string; videoBrief?: VideoBrief } | null {
+  painting = false,
+): { topicId: string | null; reason: string; videoBrief?: VideoBrief; paintingBrief?: PaintingBrief } | null {
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -267,15 +304,38 @@ export function parseDecision(
     return null;
   }
   if (!data || typeof data !== "object") return null;
-  const { topic, reason, video: v } = data as { topic?: unknown; reason?: unknown; video?: unknown };
+  const { topic, reason, video: v, painting: p } = data as {
+    topic?: unknown;
+    reason?: unknown;
+    video?: unknown;
+    painting?: unknown;
+  };
   const why = typeof reason === "string" ? reason.trim().slice(0, 160) : "";
   if (typeof topic !== "string") return null;
   if (topic !== "none" && !allowed.has(topic)) return null;
   const topicId = topic === "none" ? null : topic;
-  if (!video) return { topicId, reason: why };
-  const need = !!v && typeof v === "object" && (v as { need?: unknown }).need === true;
-  const brief = need ? sanitizeBrief(v) : null;
-  return brief ? { topicId, reason: why, videoBrief: brief } : { topicId, reason: why };
+
+  let videoBrief: VideoBrief | undefined;
+  if (video) {
+    const need = !!v && typeof v === "object" && (v as { need?: unknown }).need === true;
+    const brief = need ? sanitizeBrief(v) : null;
+    if (brief) videoBrief = brief;
+  }
+
+  // Luật cứng (AC2, AC3): chỉ nhận đề bài vẽ khi kho KHÔNG có chủ đề ảnh phù hợp (topicId === null).
+  let paintingBrief: PaintingBrief | undefined;
+  if (painting && !topicId) {
+    const need = !!p && typeof p === "object" && (p as { need?: unknown }).need === true;
+    const brief = need ? sanitizePaintingBrief(p) : null;
+    if (brief) paintingBrief = brief;
+  }
+
+  return {
+    topicId,
+    reason: why,
+    ...(videoBrief ? { videoBrief } : {}),
+    ...(paintingBrief ? { paintingBrief } : {}),
+  };
 }
 
 class AttemptTimeout extends Error {}
@@ -283,7 +343,13 @@ class AttemptTimeout extends Error {}
 export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> {
   const t0 = Date.now();
   const videoMode = opts.video === true;
-  const done = (o: Omit<DirectorOutcome, "ms">): DirectorOutcome => ({ ...o, ...(videoMode ? { videoMode } : {}), ms: Date.now() - t0 });
+  const paintingMode = opts.painting === true;
+  const done = (o: Omit<DirectorOutcome, "ms">): DirectorOutcome => ({
+    ...o,
+    ...(videoMode ? { videoMode } : {}),
+    ...(paintingMode ? { paintingMode } : {}),
+    ms: Date.now() - t0,
+  });
   const last = opts.messages[opts.messages.length - 1];
 
   if (!(opts.enabled ?? isDirectorEnabled())) {
@@ -308,8 +374,11 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
   const topicIds = topics.map((t) => t.id);
   const allowed = new Set(topicIds);
   const prompt = buildDirectorPrompt(opts.characterId, opts.messages, topics);
-  // Công tắc tắt: gửi đúng prompt hệ thống của Phase 3. Bật: nối thêm quy tắc viết đề bài tìm video (cùng một lượt gọi).
-  const systemInstruction = videoMode ? `${DIRECTOR_SYSTEM}\n\n${DIRECTOR_VIDEO_RULES}` : DIRECTOR_SYSTEM;
+  // Nối thêm quy tắc video và/hoặc tranh AI trong CÙNG một lượt gọi đạo diễn.
+  const systemParts = [DIRECTOR_SYSTEM];
+  if (videoMode) systemParts.push(DIRECTOR_VIDEO_RULES);
+  if (paintingMode) systemParts.push(DIRECTOR_PAINTING_RULES);
+  const systemInstruction = systemParts.join("\n\n");
 
   // Kế hoạch các lần gọi: lần 1 dùng model chính, từ lần 2 dùng model dự phòng (nếu có).
   // Mỗi model lấy khóa theo thứ tự xoay vòng của pool riêng model đó.
@@ -376,7 +445,15 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
         ac.abort();
         resolve({ slot, ok: false, err: new AttemptTimeout("timeout") });
       }, Math.min(attemptTimeoutMs, remaining));
-      call(slot.key, { model: slot.model, systemInstruction, prompt, topicIds, video: videoMode, signal: ac.signal }).then(
+      call(slot.key, {
+        model: slot.model,
+        systemInstruction,
+        prompt,
+        topicIds,
+        video: videoMode,
+        ...(paintingMode ? { painting: true } : {}),
+        signal: ac.signal,
+      }).then(
         (raw) => resolve({ slot, ok: true, raw }),
         (err) => resolve({ slot, ok: false, err }),
       );
@@ -408,7 +485,7 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
 
       if (winner.ok) {
         pool.markSuccess(key);
-        const decision = parseDecision(winner.raw, allowed, videoMode);
+        const decision = parseDecision(winner.raw, allowed, videoMode, paintingMode);
         if (!decision) {
           // JSON sai hoặc chủ đề ngoài danh sách: còn lần gọi thêm đang chạy thì chờ kết quả của nó; hết thì coi như
           // không ảnh (không gọi lần mới chỉ vì JSON hỏng).
@@ -422,8 +499,10 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
         const video = decision.videoBrief
           ? { videoBrief: { ...decision.videoBrief, ...(decision.topicId ? { topicId: decision.topicId } : {}) } }
           : {};
+        // Tranh AI chỉ có khi topicId === null (kho không có chủ đề ảnh phù hợp).
+        const painting = !decision.topicId && decision.paintingBrief ? { paintingBrief: decision.paintingBrief } : {};
         if (!decision.topicId) {
-          return done({ shot: NONE, topicId: null, reason: decision.reason || "không cần minh họa", source: "ai", ...by, ...video });
+          return done({ shot: NONE, topicId: null, reason: decision.reason || "không cần minh họa", source: "ai", ...by, ...video, ...painting });
         }
         const mediaId = pickImage(decision.topicId, new Set(opts.shown ?? []));
         if (!mediaId) {
@@ -494,5 +573,7 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
   ].filter(Boolean);
   // Công tắc video bật: ghi thêm đề bài tìm video (cùng lượt gọi AI, không phải lượt gọi mới).
   const video = o.videoMode ? ` · video: ${o.videoBrief ? `tìm "${o.videoBrief.query}"${o.videoBrief.years.length ? ` (${o.videoBrief.years.join(", ")})` : ""}${o.videoBrief.focus?.length ? `, trọng tâm "${o.videoBrief.focus.join(" / ")}"` : ""}` : "không cần"}` : "";
-  return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision}${video} · lý do: ${o.reason || "-"} · ${extra.join(" · ")}`;
+  // Phần vẽ tranh AI bật: ghi thêm quyết định vẽ (cùng lượt gọi AI).
+  const painting = o.paintingMode ? ` · tranh: ${o.paintingBrief ? `vẽ "${o.paintingBrief.subjectKey}"` : "không vẽ"}` : "";
+  return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision}${video}${painting} · lý do: ${o.reason || "-"} · ${extra.join(" · ")}`;
 }
