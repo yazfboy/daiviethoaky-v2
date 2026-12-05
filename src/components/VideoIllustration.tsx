@@ -1,5 +1,6 @@
 "use client";
 
+import { PulseStar } from "@/components/motion/DrumStar";
 import { useEffect, useRef, useState } from "react";
 import type { VideoClip } from "@/lib/media/types";
 import { formatClock, thumbnailUrl, videoNatureLabel, watchUrl, YOUTUBE_EMBED_HOST } from "@/lib/media/video";
@@ -110,11 +111,9 @@ export function YouTubeSegment({ clip, onStatus }: { clip: VideoClip; onStatus: 
         className={`absolute inset-0 transition-opacity [&_iframe]:h-full [&_iframe]:w-full ${visible ? "opacity-100" : "opacity-0"}`}
       />
       {!visible && (
-        <p className="absolute inset-0 flex items-center justify-center text-sm text-scroll/90 italic" role="status">
+        <p className="absolute inset-0 flex items-center justify-center gap-2.5 text-sm text-scroll" role="status">
+          <PulseStar size={18} className="text-quy" />
           Đang mở video
-          <span className="thinking-dot inline-block">.</span>
-          <span className="thinking-dot inline-block">.</span>
-          <span className="thinking-dot inline-block">.</span>
         </p>
       )}
     </div>
@@ -151,8 +150,8 @@ export function VideoCredit({ clip, compact = false, className = "" }: { clip: V
     return (
       <div className={className}>
         <p className="line-clamp-2 text-xs leading-snug text-ink">{clip.caption}</p>
-        <p className="mt-0.5 truncate text-[11px] text-ink-faint">
-          Video: {clip.channel} · đoạn {formatClock(clip.start)}–{formatClock(clip.end)} ·{" "}
+        <p className="mt-0.5 text-xs leading-snug text-ink-faint">
+          Kênh {clip.channel}, đoạn {formatClock(clip.start)} đến {formatClock(clip.end)}.{" "}
           <a href={watchUrl(clip.videoId, clip.start)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
             Mở trên YouTube
           </a>
@@ -164,8 +163,8 @@ export function VideoCredit({ clip, compact = false, className = "" }: { clip: V
     <div className={className}>
       <p className="text-xs font-semibold text-cinnabar">{videoNatureLabel(clip.nature)}</p>
       <p className="mt-1 text-sm leading-relaxed text-ink">{clip.caption}</p>
-      <p className="mt-1.5 text-xs leading-relaxed text-ink-faint">
-        Video: {clip.channel} · đoạn {formatClock(clip.start)}–{formatClock(clip.end)} ·{" "}
+      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-faint">
+        Video của kênh {clip.channel}, trích đoạn {formatClock(clip.start)} đến {formatClock(clip.end)}.{" "}
         <a
           href={watchUrl(clip.videoId, clip.start)}
           target="_blank"
@@ -203,32 +202,32 @@ export function VideoStage({
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink/25 p-3 text-center">
         {!clip.embeddable ? (
           <>
-            <p className="rounded bg-scroll/90 px-2 py-1 text-xs text-ink-soft">Kênh không cho phát video này trên trang khác</p>
+            <p className="rounded bg-scroll/95 px-2 py-1 text-xs text-ink-soft">Kênh này không cho phát video trên trang khác</p>
             <a
               href={watchUrl(clip.videoId, clip.start)}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md bg-cinnabar px-3 py-1.5 text-sm font-medium text-scroll hover:bg-cinnabar-deep"
+              className="inline-flex min-h-11 items-center rounded-md bg-cinnabar px-3 text-sm font-medium text-scroll hover:bg-cinnabar-deep active:scale-[0.97]"
             >
               Xem đoạn {formatClock(clip.start)}–{formatClock(clip.end)} trên YouTube
             </a>
           </>
         ) : ended ? (
           <>
-            <p className="rounded bg-scroll/90 px-2 py-1 text-xs text-ink-soft">Hết đoạn trích</p>
+            <p className="rounded bg-scroll/95 px-2 py-1 text-xs text-ink-soft">Đã hết đoạn trích</p>
             <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={onPlay}
-                className="rounded-md bg-cinnabar px-3 py-1.5 text-sm font-medium text-scroll hover:bg-cinnabar-deep"
+                className="inline-flex min-h-11 items-center rounded-md bg-cinnabar px-3 text-sm font-medium text-scroll hover:bg-cinnabar-deep active:scale-[0.97]"
               >
-                Xem lại đoạn
+                Xem lại
               </button>
               <a
                 href={watchUrl(clip.videoId, clip.end)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-md bg-scroll/95 px-3 py-1.5 text-sm text-ink hover:text-cinnabar"
+                className="inline-flex min-h-11 items-center rounded-md bg-scroll/95 px-3 text-sm text-ink hover:text-cinnabar"
               >
                 Xem tiếp trên YouTube
               </a>
@@ -244,7 +243,7 @@ export function VideoStage({
             <PlayIcon className="ml-0.5 h-7 w-7" />
           </button>
         )}
-        <span className="absolute right-2 bottom-2 rounded bg-ink/75 px-1.5 py-0.5 text-[11px] text-scroll">
+        <span className="absolute right-2 bottom-2 rounded bg-ink/80 px-1.5 py-0.5 text-xs text-scroll">
           {formatClock(clip.start)}–{formatClock(clip.end)}
         </span>
       </div>
@@ -256,7 +255,7 @@ export function VideoStage({
 export function VideoUnavailable({ clip, className = "" }: { clip: VideoClip; className?: string }) {
   return (
     <p className={`text-xs leading-relaxed text-ink-soft italic ${className}`}>
-      Video của lượt này hiện không phát được ở đây.{" "}
+      Video của câu trả lời này không phát được ở đây.{" "}
       <a
         href={watchUrl(clip.videoId, clip.start)}
         target="_blank"

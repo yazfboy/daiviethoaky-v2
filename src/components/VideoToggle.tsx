@@ -1,28 +1,33 @@
 "use client";
 
-/** Công tắc "Minh họa bằng video" ở màn chat (mặc định tắt). */
+import { m } from "motion/react";
+
+/** Công tắc "Minh họa bằng video" ở màn chat (mặc định tắt). Núm trượt bằng lò xo, vùng bấm cao 44px. */
 export function VideoToggle({ on, onChange, className = "" }: { on: boolean; onChange: (on: boolean) => void; className?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label="Minh họa bằng video"
       onClick={() => onChange(!on)}
-      className={`inline-flex shrink-0 items-center gap-2 rounded px-1 py-0.5 text-xs text-ink-soft hover:text-cinnabar sm:text-[13px] ${className}`}
+      className={`group inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded px-1 text-[13px] text-ink-soft hover:text-cinnabar ${className}`}
     >
       <span
         aria-hidden
-        className={`relative inline-block h-[18px] w-8 rounded-full border transition-colors ${
-          on ? "border-cinnabar bg-cinnabar" : "border-line bg-paper-deep"
+        className={`relative inline-block h-5 w-9 rounded-full border transition-colors duration-300 ${
+          on ? "border-cinnabar bg-cinnabar" : "border-ink-faint/60 bg-paper-deep"
         }`}
       >
-        <span
-          className={`absolute top-1/2 left-0.5 h-3 w-3 -translate-y-1/2 rounded-full bg-scroll shadow-sm transition-transform ${
-            on ? "translate-x-[14px]" : ""
-          }`}
+        <m.span
+          className="absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full bg-scroll shadow-sm"
+          initial={false}
+          animate={{ x: on ? 16 : 0 }}
+          transition={{ type: "spring", stiffness: 520, damping: 30 }}
         />
       </span>
-      Minh họa bằng video
+      <span className="sm:hidden">Video</span>
+      <span className="hidden sm:inline">Minh họa bằng video</span>
     </button>
   );
 }

@@ -40,18 +40,18 @@ export type ChatErrorCode =
   | "NETWORK"; // trình duyệt không gọi được server (chỉ dùng phía client)
 
 const MESSAGES: Record<ChatErrorCode, string> = {
-  BAD_REQUEST: "Câu hỏi gửi đi không hợp lệ. Hãy thử gửi lại.",
-  CHARACTER_UNAVAILABLE: "Nhân vật này chưa mở trò chuyện.",
-  NOT_CONFIGURED: "Máy chủ chưa được cấu hình khóa AI. Hãy kiểm tra file .env rồi khởi động lại.",
-  AUTH: "Dịch vụ AI từ chối khóa truy cập (khóa sai hoặc đã hết hạn). Hãy kiểm tra khóa trong .env rồi gửi lại.",
-  QUOTA: "Tất cả khóa AI đều đã hết hạn mức tạm thời. Hãy chờ ít phút rồi gửi lại.",
-  TIMEOUT: "Dịch vụ AI phản hồi quá chậm. Hãy gửi lại.",
-  UPSTREAM_UNREACHABLE: "Máy chủ không kết nối được tới dịch vụ AI. Hãy kiểm tra mạng rồi gửi lại.",
-  UPSTREAM_ERROR: "Dịch vụ AI đang gặp trục trặc. Hãy gửi lại sau giây lát.",
+  BAD_REQUEST: "Máy chủ không đọc được câu hỏi vừa gửi. Bấm Gửi lại để thử lần nữa.",
+  CHARACTER_UNAVAILABLE: "Nhân vật này chưa mở để trò chuyện.",
+  NOT_CONFIGURED: "Máy chủ chưa có khóa AI. Điền khóa vào file .env rồi khởi động lại máy chủ.",
+  AUTH: "Dịch vụ AI không nhận khóa truy cập, có thể khóa sai hoặc đã hết hạn. Kiểm tra khóa trong .env rồi gửi lại.",
+  QUOTA: "Các khóa AI đã dùng hết hạn mức tạm thời. Đợi vài phút rồi gửi lại.",
+  TIMEOUT: "Dịch vụ AI trả lời quá chậm nên câu này bị bỏ dở. Bấm Gửi lại để thử lần nữa.",
+  UPSTREAM_UNREACHABLE: "Máy chủ không kết nối được tới dịch vụ AI. Kiểm tra mạng của máy chủ rồi gửi lại.",
+  UPSTREAM_ERROR: "Dịch vụ AI đang trục trặc. Đợi một lát rồi gửi lại.",
   // {speaker}: danh xưng nhân vật đang trò chuyện (vd "Hoàng đế Quang Trung"); không có thì dùng "Nhân vật".
-  EMPTY: "{speaker} chưa đáp được câu này. Hãy gửi lại hoặc hỏi theo cách khác.",
-  INTERRUPTED: "Kết nối bị ngắt khi {speaker} đang trả lời. Hãy gửi lại.",
-  NETWORK: "Không kết nối được tới máy chủ. Hãy kiểm tra mạng rồi gửi lại.",
+  EMPTY: "{speaker} chưa trả lời được câu này. Gửi lại, hoặc hỏi theo cách khác.",
+  INTERRUPTED: "Kết nối bị ngắt khi {speaker} đang trả lời. Bấm Gửi lại để hỏi lại câu này.",
+  NETWORK: "Không kết nối được tới máy chủ. Kiểm tra mạng rồi gửi lại.",
 };
 
 /** Thông báo lỗi tiếng Việt. `speaker`: danh xưng nhân vật đang mở, để không gọi nhầm người. */
