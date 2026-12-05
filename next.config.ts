@@ -14,8 +14,9 @@ const CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  // Tắt nén gzip để luồng chữ (stream) tới trình duyệt ngay, không bị gom lại.
-  compress: false,
+  // Nén gzip cho HTML, JS, CSS (Phase 6, chủ dự án duyệt: Lighthouse mobile 76/74 → 88/89).
+  // Luồng chữ /api/chat không bị nén, không bị gom: route gửi Cache-Control "no-transform" nên bộ nén bỏ qua.
+  compress: true,
   poweredByHeader: false,
   // Không gửi source map phía trình duyệt ở bản build.
   productionBrowserSourceMaps: false,

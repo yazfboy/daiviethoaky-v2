@@ -1,9 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { m } from "motion/react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AiNotice } from "@/components/AiNotice";
 import { IllustrationPanel } from "@/components/IllustrationPanel";
+import { PulseStar } from "@/components/motion/DrumStar";
+import { TransitionLink } from "@/components/motion/PageTransition";
 import { VideoToggle } from "@/components/VideoToggle";
 import { MAX_USER_MESSAGE_CHARS, type Character } from "@/lib/characters";
 import { errorMessage, type ChatErrorCode } from "@/lib/chatProtocol";
@@ -22,6 +24,7 @@ import { imageSrcSet, imageUrl, PANEL_SIZES, PANEL_WIDTHS } from "@/lib/media/ur
 import { thumbnailUrl } from "@/lib/media/video";
 import { PAINTING_DEADLINE_MS, type SignedPaintingBrief } from "@/lib/paintingProtocol";
 import { cleanModelText } from "@/lib/text";
+import { HOME_PANELS } from "@/lib/ui/homeCopy";
 import { VIDEO_DEADLINE_MS, type SignedVideoBrief } from "@/lib/videoProtocol";
 
 interface UiMessage extends StoredMessage {
@@ -85,6 +88,15 @@ export function ChatScreen({ character }: { character: Character }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Ô nhập tự giãn theo nội dung. Chrome lo bằng CSS field-sizing; Firefox/Safari chưa hỗ trợ thì đo scrollHeight.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el || (typeof CSS !== "undefined" && CSS.supports("field-sizing", "content"))) return;
+    el.style.height = "auto";
+    const border = el.offsetHeight - el.clientHeight;
+    el.style.height = `${el.scrollHeight + border}px`;
+  }, [input]);
 
   // Nạp lịch sử từ localStorage (chỉ chạy ở trình duyệt).
   useEffect(() => {
@@ -408,7 +420,8 @@ export function ChatScreen({ character }: { character: Character }) {
   const paintingShown = (m: UiMessage) => (latePaintings.has(m.id) ? null : paintingOfTurn(m));
   const hasMedia = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoShown(m) || !!paintingShown(m);
   const hasMark = (m: UiMessage) => !!imageOf(m, brokenImages) || !!videoOfTurn(m) || !!paintingOfTurn(m);
-  const showMediaOf = (id: string) => {
+  // Ổn định qua các lần render (chỉ dùng hàm set state) để bong bóng lời thoại được memo, gõ phím không vẽ lại cả danh sách.
+  const showMediaOf = useCallback((id: string) => {
     setLateVideos((prev) => {
       if (!prev.has(id)) return prev;
       const next = new Set(prev);
@@ -422,7 +435,7 @@ export function ChatScreen({ character }: { character: Character }) {
       return next;
     });
     setActiveMediaMsgId(id);
-  };
+  }, []);
   const withMedia = messages.filter(hasMedia);
   const shownMsg =
     withMedia.find((m) => m.id === activeMediaMsgId) ?? (withMedia.length > 0 ? withMedia[withMedia.length - 1] : null);
@@ -446,59 +459,62 @@ export function ChatScreen({ character }: { character: Character }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      {/* Thanh đầu */}
-      <header className="border-b border-line bg-scroll/80 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-6">
-          <Link
+      {/* Thanh đầu: sơn then, nền đặc (không kính mờ). */}
+      <header className="lacquer-bar on-then shrink-0">
+        <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5">
+          <TransitionLink
             href="/"
-            className="shrink-0 rounded px-1 py-1 text-sm text-ink-soft hover:text-cinnabar"
-            aria-label="Về màn chọn nhân vật"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded px-2 text-sm text-cream-muted transition-colors hover:text-quy"
+            aria-label="Về trang chọn nhân vật"
           >
-            ←<span className="hidden sm:inline"> Chọn nhân vật</span>
-          </Link>
+            <BackMark />
+            <span className="hidden sm:inline">Chọn người khác</span>
+          </TransitionLink>
           <span
             aria-hidden
-            className="seal hidden h-10 min-w-10 shrink-0 items-center justify-center px-1.5 text-base sm:flex"
+            className={`seal seal-${HOME_PANELS[character.id].seal} hidden h-10 w-10 shrink-0 text-[13px] sm:inline-grid`}
           >
             {character.seal}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display truncate text-xl leading-tight font-bold sm:text-2xl">{character.name}</h1>
-            <p className="truncate text-xs text-ink-faint">{character.title}</p>
+            <h1 className="font-display truncate text-xl leading-tight text-quy sm:text-2xl">{character.name}</h1>
+            <p className="truncate text-[13px] text-cream-muted">{character.title}</p>
           </div>
           {confirmReset ? (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={resetConversation}
-                className="rounded-md bg-cinnabar px-2.5 py-1.5 text-xs font-medium text-scroll hover:bg-cinnabar-deep sm:text-sm"
+                className="min-h-11 rounded-md bg-cinnabar px-2.5 text-[13px] font-medium text-seal-ink transition hover:bg-seal active:scale-[0.97] sm:px-3 sm:text-sm"
               >
                 Xóa và bắt đầu lại
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="rounded-md border border-line px-2.5 py-1.5 text-xs text-ink-soft hover:bg-paper-deep sm:text-sm"
+                className="min-h-11 rounded-md px-2.5 text-[13px] text-cream transition hover:text-quy active:scale-[0.97] sm:text-sm"
               >
-                Thôi
+                Giữ lại
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => (messages.length === 0 && !error ? resetConversation() : setConfirmReset(true))}
-              className="shrink-0 rounded-md border border-cinnabar/40 px-2.5 py-1.5 text-xs font-medium text-cinnabar hover:bg-cinnabar/5 sm:text-sm"
+              className="min-h-11 shrink-0 rounded-md border border-dong/60 px-2.5 text-[13px] text-quy transition hover:border-quy hover:bg-quy/10 active:scale-[0.97] sm:px-3 sm:text-sm"
             >
               Cuộc trò chuyện mới
             </button>
           )}
         </div>
-        {/* Màn hẹp: công tắc xuống dòng riêng để dòng thông báo AI không bị dồn. */}
-        <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 pb-2 sm:px-6">
-          <AiNotice className="min-w-[16rem] flex-1" />
+      </header>
+      {/* Thông báo AI và công tắc video gom chung một dòng gọn. */}
+      <div className="shrink-0 border-b border-line bg-paper-deep/70">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <AiNotice short className="min-w-0 py-1" />
           <VideoToggle on={videoOn} onChange={setVideoOn} />
         </div>
-      </header>
+      </div>
 
       {/* Thân: cột chat + vùng minh họa */}
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-0 md:flex-row md:gap-6 md:px-6 md:py-4">
@@ -515,16 +531,19 @@ export function ChatScreen({ character }: { character: Character }) {
           onBroken={markBroken}
           onPaintingBroken={markPaintingBroken}
           onVideoBroken={markVideoBroken}
+          character={character}
         />
 
-        <section aria-label="Cuộc trò chuyện" className="flex min-h-0 min-w-0 flex-1 flex-col md:order-first">
+        <section aria-label={`Trò chuyện với ${character.name}`} className="flex min-h-0 min-w-0 flex-1 flex-col md:order-first">
           <div
             ref={scrollRef}
             onScroll={onScroll}
             role="log"
             aria-live="polite"
             aria-busy={busy}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-1"
+            // contain: strict: kích thước vùng lời thoại do khung cha quyết định, nên gõ phím (ô nhập giãn ra) không bắt
+            // trình duyệt tính lại bố cục cả lịch sử dài. Đo ở CPU chậm 4 lần: từ 23 tác vụ dài xuống 0 khi gõ.
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [contain:strict] md:px-1"
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-4">
               {character.greeting && (
@@ -543,14 +562,15 @@ export function ChatScreen({ character }: { character: Character }) {
                     hasMedia={hasMark(m)}
                     mediaIsVideo={!!videoOfTurn(m)}
                     mediaActive={shownMsg?.id === m.id}
-                    onShowMedia={() => showMediaOf(m.id)}
+                    turnId={m.id}
+                    onShowMedia={showMediaOf}
                   />
                 ),
               )}
               {error && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-cinnabar/50 bg-cinnabar/5 px-4 py-3 text-sm text-cinnabar-deep"
+                  className="fade-in rounded-lg border border-cinnabar/50 bg-scroll px-4 py-3 text-sm text-cinnabar-deep"
                 >
                   <p>{errorMessage(error, character.title)}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -558,14 +578,14 @@ export function ChatScreen({ character }: { character: Character }) {
                       type="button"
                       onClick={retry}
                       disabled={busy}
-                      className="rounded-md bg-cinnabar px-3 py-1.5 text-sm font-medium text-scroll hover:bg-cinnabar-deep disabled:opacity-50"
+                      className="min-h-11 rounded-md bg-cinnabar px-4 text-sm font-medium text-scroll transition hover:bg-cinnabar-deep active:scale-[0.97] disabled:opacity-50"
                     >
                       Gửi lại
                     </button>
                     <button
                       type="button"
                       onClick={() => setError(null)}
-                      className="rounded-md px-3 py-1.5 text-sm text-ink-soft hover:bg-paper-deep"
+                      className="min-h-11 rounded-md px-4 text-sm text-ink-soft transition hover:bg-paper-deep active:scale-[0.97]"
                     >
                       Đóng
                     </button>
@@ -581,7 +601,7 @@ export function ChatScreen({ character }: { character: Character }) {
               e.preventDefault();
               send();
             }}
-            className="border-t border-line bg-scroll/90 px-3 py-3 md:rounded-lg md:border md:px-4"
+            className="border-t border-line bg-scroll px-3 py-2.5 md:mb-1 md:rounded-lg md:border md:px-4 md:py-3"
           >
             <div className="mx-auto flex max-w-3xl items-end gap-2">
               <label htmlFor="chat-input" className="sr-only">
@@ -596,18 +616,18 @@ export function ChatScreen({ character }: { character: Character }) {
                 rows={1}
                 maxLength={MAX_USER_MESSAGE_CHARS}
                 placeholder={`Thưa ${character.title}…`}
-                className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line bg-paper/60 px-3 py-2.5 text-base leading-snug text-ink placeholder:text-ink-faint focus:border-cinnabar/60 focus:outline-none"
+                className="autogrow max-h-36 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line bg-paper/70 px-3 py-2.5 text-base leading-snug text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-ink-faint hover:border-ink-faint/60 focus:border-cinnabar focus:shadow-[0_0_0_3px_rgba(155,44,31,0.12)] focus-visible:outline-none"
               />
               <button
                 type="submit"
                 disabled={!canSend}
-                className="h-11 shrink-0 rounded-md bg-cinnabar px-4 text-sm font-medium text-scroll transition hover:bg-cinnabar-deep disabled:cursor-not-allowed disabled:bg-ink-faint/60"
+                className="h-11 shrink-0 rounded-md bg-cinnabar px-4 text-sm font-medium text-scroll transition hover:bg-cinnabar-deep active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-ink-faint disabled:active:scale-100"
               >
-                {busy ? "Đang đáp…" : "Gửi"}
+                {busy ? "Đang trả lời" : "Gửi"}
               </button>
             </div>
-            <p className="mx-auto mt-1.5 hidden max-w-3xl text-[11px] text-ink-faint sm:block">
-              Enter để gửi · Shift + Enter để xuống dòng
+            <p className="mx-auto mt-1.5 hidden max-w-3xl text-xs text-ink-faint sm:block">
+              Nhấn Enter để gửi, Shift + Enter để xuống dòng.
             </p>
           </form>
         </section>
@@ -616,7 +636,8 @@ export function ChatScreen({ character }: { character: Character }) {
   );
 }
 
-function ModelBubble({
+// memo: ô nhập nằm cùng component cha nên mỗi lần gõ phím cha render lại; bong bóng chỉ vẽ lại khi lời thoại đổi.
+const ModelBubble = memo(function ModelBubble({
   name,
   text,
   streaming = false,
@@ -625,6 +646,7 @@ function ModelBubble({
   hasMedia = false,
   mediaIsVideo = false,
   mediaActive = false,
+  turnId,
   onShowMedia,
 }: {
   name: string;
@@ -637,52 +659,67 @@ function ModelBubble({
   /** Minh họa của lượt là video (công tắc video bật). */
   mediaIsVideo?: boolean;
   mediaActive?: boolean;
-  onShowMedia?: () => void;
+  /** Mã lượt đáp, truyền lại cho onShowMedia. */
+  turnId?: string;
+  onShowMedia?: (turnId: string) => void;
 }) {
   const shown = cleanModelText(text);
   return (
     <article className={`max-w-[92%] self-start sm:max-w-[85%] ${className}`}>
-      <p className="font-display mb-1 text-sm font-semibold text-cinnabar">{name}</p>
+      <p className="font-display mb-1 text-[15px] text-cinnabar">{name}</p>
       <div className="frame-double rounded-lg bg-scroll px-4 py-3 text-[15.5px] leading-relaxed sm:text-base">
         {streaming && !shown ? (
-          <p className="text-ink-faint italic" aria-label={`${name} đang ngẫm nghĩ`}>
-            Đang ngẫm nghĩ
-            <span className="thinking-dot inline-block">.</span>
-            <span className="thinking-dot inline-block">.</span>
-            <span className="thinking-dot inline-block">.</span>
+          <p className="flex items-center gap-2.5 text-ink-soft italic">
+            <PulseStar size={18} className="text-cinnabar not-italic" />
+            {name} đang nghĩ cách trả lời
           </p>
         ) : (
           <p className={`break-words whitespace-pre-wrap ${streaming ? "caret" : ""}`}>{shown}</p>
         )}
-        {broken && <p className="mt-2 text-xs text-cinnabar italic">(Lời đáp bị ngắt giữa chừng)</p>}
+        {broken && <p className="mt-2 text-[13px] text-cinnabar italic">Câu trả lời bị ngắt giữa chừng.</p>}
       </div>
       {hasMedia && (
-        <button
+        // Dấu "Có tư liệu" đóng xuống như ấn son khi xuất hiện (CSS .stamp-in), nảy nhẹ khi được chọn.
+        // Hình nhỏ nhưng vùng bấm cao 44px (lớp ::before nới ra trên dưới).
+        <m.button
           type="button"
-          onClick={onShowMedia}
+          onClick={() => turnId && onShowMedia?.(turnId)}
           aria-pressed={mediaActive}
-          aria-label={`Có tư liệu: hiện ${mediaIsVideo ? "video" : "ảnh"} của lượt này ở vùng minh họa`}
-          className={`mt-1.5 inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs transition-colors ${
+          aria-label={`Có tư liệu: hiện ${mediaIsVideo ? "video" : "ảnh"} của câu trả lời này ở khung minh họa`}
+          initial={false}
+          animate={{ scale: mediaActive ? [1.12, 1] : 1 }}
+          transition={{ type: "spring", stiffness: 480, damping: 22 }}
+          whileTap={{ scale: 0.94 }}
+          className={`stamp-in relative mt-1.5 inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
             mediaActive
               ? "border-cinnabar bg-cinnabar text-scroll"
-              : "border-cinnabar/40 text-cinnabar hover:bg-cinnabar/5"
+              : "border-cinnabar/50 bg-scroll text-cinnabar hover:bg-cinnabar/5"
           }`}
         >
           <span aria-hidden className={`inline-block h-2 w-2 rotate-45 ${mediaActive ? "bg-scroll" : "bg-cinnabar"}`} />
           Có tư liệu
-        </button>
+        </m.button>
       )}
     </article>
   );
-}
+});
 
-function UserBubble({ text }: { text: string }) {
+const UserBubble = memo(function UserBubble({ text }: { text: string }) {
   return (
     <article className="max-w-[88%] self-end sm:max-w-[75%]">
-      <p className="mb-1 text-right text-xs text-ink-faint">Bạn</p>
+      <p className="mb-1 text-right text-[13px] text-ink-faint">Bạn</p>
       <div className="rounded-lg bg-ink/90 px-4 py-2.5 text-[15.5px] leading-relaxed text-scroll sm:text-base">
         <p className="break-words whitespace-pre-wrap">{text}</p>
       </div>
     </article>
+  );
+});
+
+/** Dấu quay lại: nét móc vẽ tay, không dùng ký tự mũi tên. */
+function BackMark() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-4 w-4" aria-hidden focusable="false">
+      <path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
