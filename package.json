@@ -15,7 +15,9 @@
     "eval": "vitest run --config vitest.eval.config.mts",
     "eval:director": "vitest run --config vitest.director.config.mts",
     "do:chu-dau": "node scripts/do-chu-dau.mjs",
-    "video:index": "vitest run --config vitest.video.config.mts"
+    "video:index": "vitest run --config vitest.video.config.mts video-index.run",
+    "build:render": "npm run video:prepare && next build",
+    "video:prepare": "vitest run --config vitest.video.config.mts video-prepare.run"
   },
   "dependencies": {
     "@google/genai": "3.6.1",

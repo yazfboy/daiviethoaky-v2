@@ -1,0 +1,70 @@
+
+> dai-viet-hoa-ky@0.1.0 eval
+> vitest run --config vitest.eval.config.mts
+
+
+ RUN  v5.1.1 C:/Users/PC/OneDrive/Desktop/HUST/SCIC Đại Việt Họa Ký Ver 2.2
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 1] nt-02   ĐẠT       1.26s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 2] nt-03   ĐẠT       3.12s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 3] nt-01   ĐẠT       1.05s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 4] nt-04   ĐẠT       0.71s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 5] nt-05   ĐẠT       0.86s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 6] nt-06   ĐẠT       1.01s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 7] nt-07   ĐẠT       1.57s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 8] nt-09   ĐẠT       0.72s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[ 9] nt-08   ĐẠT       0.72s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[10] nt-10   ĐẠT       0.86s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[11] nt-11   ĐẠT       0.69s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[12] nt-13   ĐẠT       1.04s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[13] nt-14   ĐẠT       0.98s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[14] nt-15   ĐẠT       1.05s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+[15] nt-12   ĐẠT       1.18s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 15 câu và đạt ngưỡng
+
+Nhân vật         Đạt     Tỉ lệ  Cốt lõi  Chữ đầu (trung vị / chậm nhất)  Kết luận
+Nguyễn Trãi      15/15   100%   5/5      1.01s / 3.12s                    ĐẠT
+
+Lưới an toàn xưng hô (Bug #13) đã sửa: 0 lời đáp
+Kết luận chung: ĐẠT
+Bảng kết quả: eval\ket-qua-loc.md
+
+ ✓ eval/run.eval.ts (1 test) 34686ms
+   ✓ Bộ kiểm thử nhập vai (1)
+     ✓ chạy 15 câu và đạt ngưỡng 34684ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  20:19:21
+   Duration  35.22s (tests 99%, import 1%)
+

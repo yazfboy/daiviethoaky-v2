@@ -41,12 +41,37 @@ describe("lọc video có dấu hiệu lịch sử", () => {
   it.each([
     ["Hoàng đế Quang Trung – Vị anh hùng áo vải", ""],
     ["Lễ hội Gò Đống Đa", ""],
-    ["Bản tin tối", "di tích Côn Sơn Kiếp Bạc"],
+    ["Về thăm Chí Linh", "di tích Côn Sơn Kiếp Bạc"],
   ])("'%s' được giữ", (title, desc) => expect(looksHistorical(title, desc)).toBe(true));
   it.each([
     ["Dự báo thời tiết hôm nay 28/11", "Hà Nội nắng hanh"],
     ["Trận đấu bóng đá tối nay", "vừa kết thúc"],
+    // Phase 7: so có dấu, bỏ địa chỉ, bỏ chữ ký kênh, cụm chung đứng một mình không đủ.
+    ["Lễ hội đền Hát Môn xuân Bính Ngọ", ""],
+    ["Cuộc gặp chưa từng có tiền lệ", ""],
+    ["Tăng tốc thi công cầu Trần Hưng Đạo", ""],
+    ["Giao thông trên đường Nguyễn Trãi", ""],
+    ["Phường Đống Đa chung tay vì người nghèo", ""],
+    ["Hà Nội bố trí điểm trông giữ xe", "Bảo tàng Hà Nội mở cửa.\n----\nĐài PT-TH Hà Nội: Số 3-5 Huỳnh Thúc Kháng, Đống Đa, Hà Nội"],
+    ["Lễ hội hoa xuân", "bảo tàng mở cửa"],
+    ["Bàn giao ngôi nhà đầu tiên trong 'Chiến dịch Quang Trung'", ""],
+    ["Tàu hộ vệ tên lửa 015-Trần Hưng Đạo tuần tra chung", ""],
+    ["Điểm Tin Chiều 30/6: Hội nghị toàn quốc triển khai nghị quyết", "Tin khác: dâng hương tưởng niệm Hưng Đạo Đại Vương."],
   ])("'%s' bị bỏ", (title, desc) => expect(looksHistorical(title, desc)).toBe(false));
+  it("video ngắn dưới 5 phút phải có tên lịch sử ngay trong tiêu đề", () => {
+    const desc = "Lễ hội tại cụm di tích Từ Lương Xâm, nơi thờ Ngô Quyền với chiến thắng Bạch Đằng lịch sử.";
+    expect(looksHistorical("Chuẩn bị cho Lễ hội Từ Lương Xâm", desc, 123)).toBe(false);
+    expect(looksHistorical("Chuẩn bị cho Lễ hội Từ Lương Xâm", desc, 900)).toBe(true);
+    expect(looksHistorical("Chuẩn bị cho Lễ hội Từ Lương Xâm", desc)).toBe(true);
+    expect(looksHistorical("Ấn tượng Côn Sơn", "Khu di tích Côn Sơn mùa lễ hội", 172)).toBe(true);
+  });
+  it("giữ video nói về nhân vật, di tích", () => {
+    expect(looksHistorical("Nguyễn Trãi và Bình Ngô đại cáo", "")).toBe(true);
+    expect(looksHistorical("Dấu ấn lịch sử di tích thành Cổ Loa", "")).toBe(true);
+    expect(looksHistorical("Dâng hương đầu xuân", "Đoàn công tác dâng hương tại đền thờ Trần Hưng Đạo")).toBe(true);
+    // Bản tin tổng hợp: tên lịch sử trong tiêu đề thì giữ.
+    expect(looksHistorical("Bản tin tối 2/9: Khai hội kỷ niệm chiến thắng Ngọc Hồi - Đống Đa", "")).toBe(true);
+  });
 });
 
 describe("thời lượng và mốc giờ", () => {

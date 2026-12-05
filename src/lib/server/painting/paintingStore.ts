@@ -162,6 +162,20 @@ export class PaintingStore {
     this.scheduleSave();
   }
 
+  /**
+   * Tranh còn file trên đĩa không (không đọc bytes). Dùng cho POST /api/paintings/check: trình duyệt hỏi trước khi
+   * hiện tranh của lượt cũ, vì ổ đĩa Render gói miễn phí bị xóa mỗi lần khởi động lại (Phase 7).
+   */
+  hasImage(id: string): boolean {
+    const dir = this.dir;
+    if (!isValidPaintingId(id) || !dir) return false;
+    const hit = this.byId.get(id);
+    if (hit?.entry.file && this.fresh(hit.entry)) {
+      return existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, hit.entry.file));
+    }
+    return ["jpg", "webp", "png"].some((ext) => existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, `${id}.${ext}`)));
+  }
+
   /** Đọc bytes của tranh theo mã id để phục vụ qua GET /api/paintings/[id]. */
   readImage(id: string): { bytes: Buffer; mime: string } | null {
     if (!isValidPaintingId(id) || !this.dir) return null;

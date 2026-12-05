@@ -1,3 +1,4 @@
+import { noteFailure } from "@/lib/client/apiStatus";
 import type { VideoClip } from "@/lib/media/types";
 import { sanitizeVideoClip } from "@/lib/media/video";
 import type { SignedVideoBrief, VideoResponse } from "@/lib/videoProtocol";
@@ -34,7 +35,10 @@ export async function requestVideo(opts: {
       }),
       signal: ac.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await noteFailure(res, "video");
+      return null;
+    }
     const data = (await res.json()) as Partial<VideoResponse>;
     return sanitizeVideoClip(data?.clip);
   } catch {

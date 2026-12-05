@@ -11,6 +11,7 @@ import { sanitizePaintingBrief, type PaintingBrief } from "@/lib/paintingProtoco
 import { sanitizeBrief, type VideoBrief } from "@/lib/videoProtocol";
 import { classifyError } from "@/lib/server/chatStream";
 import { KeyPool, parseKeys, type PoolKey } from "@/lib/server/keyPool";
+import { logExcerpt } from "@/lib/server/requestGuard";
 
 // AI ĐẠO DIỄN (Phase 3).
 // Chạy song song với lời thoại (endpoint riêng /api/director), không chạm vào đường đi của /api/chat.
@@ -553,8 +554,8 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
 /** Một dòng log cho QA soát quyết định của từng lượt. Không ghi giá trị khóa, chỉ trích ngắn câu hỏi. */
 export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: DirectorOutcome): string {
   const turn = messages.filter((m) => m.role === "user").length;
-  const q = messages[messages.length - 1]?.text.replace(/\s+/g, " ").trim() ?? "";
-  const excerpt = q.length > 40 ? `${q.slice(0, 40)}…` : q;
+  // Bản public (Render) không ghi lời người dùng vào log: xem logExcerpt.
+  const excerpt = logExcerpt(messages[messages.length - 1]?.text ?? "");
   const decision =
     o.shot.kind === "image" ? `ẢNH ${o.shot.topicId} / ${o.shot.mediaId}` : o.topicId ? `KHÔNG ẢNH (chủ đề ${o.topicId})` : "KHÔNG ẢNH";
   const extra = [

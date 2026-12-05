@@ -27,6 +27,7 @@ import {
   type CallStats,
   type VideoModelCall,
 } from "@/lib/server/video/videoAi";
+import { logExcerpt } from "@/lib/server/requestGuard";
 
 // TÌM VÀ CẮT VIDEO LÚC NGƯỜI DÙNG HỎI (Phase 4). Một lượt:
 //   1. Bộ nhớ đệm: đề bài đã có kết quả thì trả ngay (không gọi AI).
@@ -292,8 +293,8 @@ export function pickCaption(
 
 /** Một dòng log cho QA soát từng lượt tìm video. Không ghi khóa, chỉ trích ngắn câu hỏi. */
 export function formatVideoLog(characterId: string, question: string, brief: VideoBrief, o: FindClipOutcome): string {
-  const q = question.replace(/\s+/g, " ").trim();
-  const excerpt = q.length > 40 ? `${q.slice(0, 40)}…` : q;
+  // Bản public (Render) không ghi lời người dùng vào log: xem logExcerpt.
+  const excerpt = logExcerpt(question);
   const result = o.clip
     ? `VIDEO ${o.clip.videoId} ${formatClock(o.clip.start)}–${formatClock(o.clip.end)} (${o.clip.nature}${o.clip.embeddable ? "" : ", không cho nhúng"})`
     : "KHÔNG VIDEO";

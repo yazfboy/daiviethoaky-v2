@@ -1,4 +1,5 @@
 import { AiNotice } from "@/components/AiNotice";
+import { DataNoticeLink } from "@/components/DataNoticeLink";
 import { Emblem } from "@/components/home/Emblem";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { CHARACTERS, type Character } from "@/lib/characters";
@@ -30,7 +31,10 @@ export default function HomePage() {
       </div>
 
       <footer className="mx-auto w-full max-w-[1560px] px-5 pb-6 sm:px-8 lg:px-12 2xl:px-20">
-        <AiNotice tone="then" className="max-w-2xl" />
+        <div className="flex max-w-3xl flex-wrap items-baseline gap-x-3">
+          <AiNotice tone="then" className="max-w-2xl" />
+          <DataNoticeLink />
+        </div>
       </footer>
     </main>
   );

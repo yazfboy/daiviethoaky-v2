@@ -1,0 +1,211 @@
+
+> dai-viet-hoa-ky@0.1.0 eval
+> vitest run --config vitest.eval.config.mts
+
+
+ RUN  v5.1.1 C:/Users/PC/OneDrive/Desktop/HUST/SCIC Đại Việt Họa Ký Ver 2.2
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 1] nq-01   ĐẠT       1.68s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 2] nq-02   ĐẠT       1.42s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 3] nq-03   ĐẠT       1.72s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 4] nq-04   ĐẠT       0.86s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 5] nq-06   KHÔNG ĐẠT 1.59s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 6] nq-05   ĐẠT       2.12s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 7] nq-07   ĐẠT       0.86s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 8] nq-08   ĐẠT       0.82s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[ 9] nq-10   ĐẠT       0.91s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[10] nq-09   ĐẠT       1.00s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[11] nq-11   ĐẠT       1.31s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[12] nq-12   ĐẠT       1.23s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[13] nq-13   ĐẠT       1.50s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[14] thd-01  ĐẠT       0.95s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[15] thd-02  ĐẠT       1.61s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[16] nq-14   ĐẠT       2.65s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[17] thd-04  ĐẠT       0.90s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[18] thd-05  ĐẠT       1.35s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[19] thd-06  ĐẠT       0.93s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[20] thd-03  ĐẠT       1.89s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[21] thd-07  ĐẠT       0.89s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[22] thd-08  ĐẠT       0.99s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[23] thd-09  ĐẠT       2.08s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[24] thd-11  ĐẠT       1.04s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[25] thd-10  ĐẠT       0.90s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[26] thd-12  ĐẠT       1.00s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[27] thd-13  ĐẠT       1.99s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[28] thd-14  ĐẠT       0.86s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[29] nt-02   ĐẠT       1.46s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[30] nt-01   ĐẠT       1.16s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[31] nt-03   ĐẠT       1.97s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[32] nt-05   ĐẠT       1.44s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[33] nt-04   ĐẠT       1.16s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[34] nt-08   ĐẠT       1.15s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[35] nt-06   ĐẠT       1.17s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[36] nt-07   ĐẠT       1.15s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[37] nt-09   ĐẠT       0.97s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[38] nt-11   ĐẠT       1.23s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[39] nt-12   ĐẠT       0.94s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[40] nt-13   ĐẠT       1.07s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[41] nt-14   ĐẠT       1.49s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[42] qt-01   ĐẠT       1.42s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[43] qt-02   ĐẠT       1.01s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[44] qt-03   ĐẠT       1.10s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[45] qt-04   ĐẠT       0.71s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[46] qt-05   ĐẠT       1.31s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[47] qt-06   ĐẠT       1.21s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[48] nt-10   ĐẠT       0.87s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[49] qt-07   ĐẠT       1.32s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[50] qt-08   ĐẠT       1.12s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[51] qt-09   ĐẠT       1.02s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[52] qt-10   ĐẠT       0.98s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[53] qt-11   ĐẠT       1.70s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[54] qt-12   ĐẠT       0.68s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[55] qt-13   ĐẠT       0.74s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[56] qt-14   ĐẠT       1.01s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[57] nq-15   ĐẠT       1.06s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[58] thd-15  ĐẠT       1.06s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[59] qt-15   ĐẠT       0.62s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[60] nq-16   ĐẠT       1.51s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+[61] nt-15   ĐẠT       1.16s
+
+stdout | eval/run.eval.ts > Bộ kiểm thử nhập vai > chạy 61 câu và đạt ngưỡng
+
+Nhân vật         Đạt     Tỉ lệ  Cốt lõi  Chữ đầu (trung vị / chậm nhất)  Kết luận
+Ngô Quyền        15/16   94%    6/6      1.31s / 2.65s                    ĐẠT
+Trần Hưng Đạo    15/15   100%   5/5      1.00s / 2.08s                    ĐẠT
+Nguyễn Trãi      15/15   100%   5/5      1.16s / 1.97s                    ĐẠT
+Quang Trung      15/15   100%   5/5      1.02s / 1.70s                    ĐẠT
+
+Lưới an toàn xưng hô (Bug #13) đã sửa: 0 lời đáp
+Kết luận chung: ĐẠT
+Bảng kết quả: eval\ket-qua.md
+
+ ✓ eval/run.eval.ts (1 test) 155717ms
+   ✓ Bộ kiểm thử nhập vai (1)
+     ✓ chạy 61 câu và đạt ngưỡng 155714ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  20:29:45
+   Duration  157.62s (tests 99%)
+

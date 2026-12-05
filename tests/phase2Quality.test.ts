@@ -7,7 +7,7 @@ import { cleanModelText } from "@/lib/text";
 describe("cleanModelText lọc chữ Hán lọt vào (Bug #9)", () => {
   it("bỏ ký tự Hán, giữ nguyên dấu tiếng Việt", () => {
     expect(cleanModelText("trước lúc lâm终, há chẳng đáng bàn")).toBe("trước lúc lâm, há chẳng đáng bàn");
-    expect(cleanModelText("Hưng Đạo Vương 興道王 Trần Quốc Tuấn")).toBe("Hưng Đạo Vương  Trần Quốc Tuấn");
+    expect(cleanModelText("Hưng Đạo Vương 興道王 Trần Quốc Tuấn")).toBe("Hưng Đạo Vương Trần Quốc Tuấn");
     expect(cleanModelText("Mậu Tý (1288), Đông Bộ Đầu, Ức Trai")).toBe("Mậu Tý (1288), Đông Bộ Đầu, Ức Trai");
   });
 });

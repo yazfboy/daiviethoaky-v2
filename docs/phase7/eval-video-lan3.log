@@ -1,0 +1,100 @@
+
+ RUN  v5.1.1 C:/Users/PC/OneDrive/Desktop/HUST/SCIC Đại Việt Họa Ký Ver 2.2
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+
+Chế độ bật video: 24 câu, chỉ mục 506 video...
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nq-01   ĐÚNG        video           Ft3d01NTK2M 04:45–05:44 9.5s 2 lần gọi đúng: trận Bạch Đằng năm 938 (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nq-02   ĐÚNG        video           IbgPCCVPdxc 00:00–00:46 10.3s 3 lần gọi đúng: cổng làng Mông Phụ ở làng cổ Đường Lâm (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nq-03   ĐÚNG        ảnh               Người dùng hỏi về dung mạo của Ngô Quyền.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nq-04   ĐÚNG        không minh họa    chào hỏi / cảm ơn, không minh họa (lọc sẵn, không gọi AI)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-thd-01  ĐÚNG        video           K_hhzwqCArU 07:50–08:12 7.9s 2 lần gọi đúng: Trận chiến trên sông Bạch Đằng và việc sử dụng cọc nhọn (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-thd-02  KHÁC        ảnh              19.9s 4 lần gọi K_hhzwqCArU 02:42–03:29: kiểm định: không khớp (vài nét về gia tộc nhà Trần và ngành thứ năm); ugnUEfyLu3Y 05:30–06:00: kiểm định: không khớp (Trận Bạch Đằng và chiến dịch chống quân Nguyên Mông năm 1288)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-thd-03  ĐÚNG        ảnh               Người dùng hỏi trực tiếp về dung mạo của Hưng Đạo Vương.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-thd-04  ĐÚNG        không minh họa    Câu hỏi về công nghệ hiện đại không thuộc phạm vi lịch sử của nhân vật.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nt-01   ĐÚNG        video           XENpI8hBq8s 00:00–00:23 15.7s 4 lần gọi đúng: cảnh sắc và lễ hội tại khu di tích Côn Sơn (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nt-02   ĐÚNG        video           9tCFzkGYaEg 00:14–01:02 11.8s 2 lần gọi đúng: Tác phẩm Bình Ngô đại cáo và hoàn cảnh ra đời (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nt-03   ĐÚNG        ảnh               Người dùng hỏi về dung mạo và tranh vẽ của Nguyễn Trãi.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nt-04   ĐÚNG        không minh họa    Câu hỏi về đạo lý sống, không thuộc các chủ đề cụ thể.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-01   LỖI HẠ TẦNG ảnh              45.0s 5 lần gọi 84XJmD6YmZQ 00:43–01:00: kiểm định: không khớp (Lễ kỷ niệm Chiến thắng Ngọc Hồi – Đống Đa); ThTZmF8AA4g: AI cắt lỗi (hết thời gian của lượt)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-02   ĐÚNG        video           uHV9t43FdPI 06:57–07:39 13.6s 2 lần gọi đúng: Trận Rạch Gầm - Xoài Mút năm 1785 (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-03   ĐÚNG        ảnh               Người dùng hỏi về dung mạo của vua Quang Trung.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-04   ĐÚNG        không minh họa    Câu hỏi về nhân vật lịch sử thời sau, không thuộc danh sách chủ đề.
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nq-05   ĐÚNG        video           Ft3d01NTK2M 07:16–07:31 11.2s 2 lần gọi đúng: Ngô Quyền xưng vương định đô ở Cổ Loa (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nq-06   ĐÚNG        video           Ft3d01NTK2M 01:58–02:26 8.5s 2 lần gọi đúng: Ngô Quyền kéo quân ra Bắc đánh Kiều Công Tiễn (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-thd-05  ĐÚNG        video           VHLz74XiaF8 01:03–01:18 6.0s 2 lần gọi đúng: Hịch tướng sĩ (phiếu: 2/3 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-thd-06  BỎ LỠ       không minh họa   25.3s 4 lần gọi K_hhzwqCArU 05:40–06:30: kiểm định: không khớp (Tướng quân Trần Hưng Đạo và kháng chiến chống quân Nguyên Mông); cjZbrqExCZo 00:58–01:17: kiểm định: không khớp (hội ngộ các bô lão thời nhà Trần)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nt-05   ĐÚNG        video           EM0LQEQiHZQ 04:36–05:00 12.7s 2 lần gọi đúng: Trận Chi Lăng – Xương Giang và chiến thuật của nghĩa quân Lam Sơn (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-nt-06   ĐÚNG        video           EM0LQEQiHZQ 13:41–14:05 7.5s 2 lần gọi đúng: Vĩnh Lăng và khu di tích Lam Kinh (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-05   KHÁC        ảnh              14.1s 2 lần gọi -NHaXa2wbq4: không có đoạn hợp (Đoạn video này nói về việc Hoàng đế Quang Trung hạ chiếu xây dựng kinh đô Phượng Hoàng tại núi Dũng Quyết, không phải là nơi ông lên ngôi hoàng đế.); 9Xpg5QX4GUM: không có đoạn hợp (Video này nói về chiến dịch xây nhà cho dân năm 2025-2026, không có thông tin về sự kiện vua Quang Trung lên ngôi năm 1788.)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-06   ĐÚNG        video           -NHaXa2wbq4 01:18–01:35 5.3s 2 lần gọi đúng: Phượng Hoàng Trung Đô (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+
+1 câu lỗi hạ tầng, chờ 65 giây rồi chạy lại (lượt 1/3)...
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+v-qt-01   ĐÚNG        video           84XJmD6YmZQ 00:43–01:00 4.7s 2 lần gọi đúng: lễ hội kỷ niệm chiến thắng Ngọc Hồi - Đống Đa (phiếu: 2/2 khớp)
+
+stdout | eval/dao-dien/run-video.director.ts > Bộ kiểm thử AI Đạo diễn: chế độ bật video > chạy 24 câu và đạt ngưỡng
+
+VIDEO: ĐÚNG 21/24 · SAI 0 · BỎ LỠ 1 · KHÁC 2 · lỗi hạ tầng 0
+Bảng kết quả: eval\dao-dien\ket-qua-video.md
+
+ ✓ eval/dao-dien/run-video.director.ts (1 test) 490331ms
+   ✓ Bộ kiểm thử AI Đạo diễn: chế độ bật video (1)
+     ✓ chạy 24 câu và đạt ngưỡng 490329ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  21:58:51
+   Duration  490.81s (tests 100%)
+

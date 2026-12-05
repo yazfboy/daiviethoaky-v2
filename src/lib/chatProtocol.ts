@@ -37,21 +37,29 @@ export type ChatErrorCode =
   | "UPSTREAM_ERROR" // dịch vụ AI lỗi khác
   | "EMPTY" // AI không trả về chữ nào
   | "INTERRUPTED" // đang trả lời thì đứt
-  | "NETWORK"; // trình duyệt không gọi được server (chỉ dùng phía client)
+  | "CONSENT_REQUIRED" // chưa xác nhận 18+ và đọc thông báo dữ liệu (Phase 7)
+  | "RATE_LIMITED" // vượt giới hạn tần suất (HTTP 429, kèm retryAfterSec)
+  | "NETWORK" // trình duyệt không gọi được server (chỉ dùng phía client)
+  | "SERVER_DOWN" // máy chủ đang khởi động lại / chưa thức dậy (chỉ dùng phía client)
+  | "OFFLINE"; // trình duyệt mất mạng (chỉ dùng phía client)
 
 const MESSAGES: Record<ChatErrorCode, string> = {
   BAD_REQUEST: "Máy chủ không đọc được câu hỏi vừa gửi. Bấm Gửi lại để thử lần nữa.",
   CHARACTER_UNAVAILABLE: "Nhân vật này chưa mở để trò chuyện.",
-  NOT_CONFIGURED: "Máy chủ chưa có khóa AI. Điền khóa vào file .env rồi khởi động lại máy chủ.",
-  AUTH: "Dịch vụ AI không nhận khóa truy cập, có thể khóa sai hoặc đã hết hạn. Kiểm tra khóa trong .env rồi gửi lại.",
+  NOT_CONFIGURED: "Máy chủ chưa sẵn sàng để trò chuyện. Mong bạn quay lại sau ít phút.",
+  AUTH: "Dịch vụ AI đang từ chối kết nối của máy chủ. Mong bạn thử lại sau ít phút.",
   QUOTA: "Các khóa AI đã dùng hết hạn mức tạm thời. Đợi vài phút rồi gửi lại.",
   TIMEOUT: "Dịch vụ AI trả lời quá chậm nên câu này bị bỏ dở. Bấm Gửi lại để thử lần nữa.",
-  UPSTREAM_UNREACHABLE: "Máy chủ không kết nối được tới dịch vụ AI. Kiểm tra mạng của máy chủ rồi gửi lại.",
+  UPSTREAM_UNREACHABLE: "Máy chủ tạm thời không gọi được dịch vụ AI. Đợi một lát rồi bấm Gửi lại.",
   UPSTREAM_ERROR: "Dịch vụ AI đang trục trặc. Đợi một lát rồi gửi lại.",
   // {speaker}: danh xưng nhân vật đang trò chuyện (vd "Hoàng đế Quang Trung"); không có thì dùng "Nhân vật".
   EMPTY: "{speaker} chưa trả lời được câu này. Gửi lại, hoặc hỏi theo cách khác.",
   INTERRUPTED: "Kết nối bị ngắt khi {speaker} đang trả lời. Bấm Gửi lại để hỏi lại câu này.",
   NETWORK: "Không kết nối được tới máy chủ. Kiểm tra mạng rồi gửi lại.",
+  CONSENT_REQUIRED: "Bạn cần đọc và xác nhận thông báo trước khi trò chuyện.",
+  RATE_LIMITED: "Bạn gửi hơi dồn, máy chủ cần nghỉ một nhịp. Đợi chừng một phút rồi gửi tiếp.",
+  SERVER_DOWN: "Máy chủ đang khởi động lại, thường mất chừng một phút. Trang sẽ báo khi sẵn sàng.",
+  OFFLINE: "Máy bạn đang mất mạng. Có mạng lại thì bấm Gửi lại.",
 };
 
 /** Thông báo lỗi tiếng Việt. `speaker`: danh xưng nhân vật đang mở, để không gọi nhầm người. */

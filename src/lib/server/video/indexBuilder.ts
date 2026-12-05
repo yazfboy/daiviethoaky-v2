@@ -304,6 +304,8 @@ export async function buildVideoIndex(opts: {
         for (const it of candidates) {
           const d = details.get(it.id);
           if (!d || !d.publicOk || d.live || d.blockedInVN) continue;
+          // Biết thời lượng rồi mới xét được luật video ngắn (tin ngắn phải có tên lịch sử trong tiêu đề).
+          if (!looksHistorical(it.title, it.description, d.durationSec)) continue;
           byId.set(it.id, {
             ...it,
             channelId: src.channelId,

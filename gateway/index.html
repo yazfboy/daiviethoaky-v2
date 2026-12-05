@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15100c">
+<!-- URL app trên Render. Workflow GitHub Pages thay bằng biến APP_URL của repo nếu có đặt. -->
+<meta name="app-url" content="https://dai-viet-hoa-ky.onrender.com">
+<title>Đại Việt Họa Ký</title>
+<meta name="description" content="Hỏi chuyện Ngô Quyền, Trần Hưng Đạo, Nguyễn Trãi và Quang Trung, do AI nhập vai.">
+<link rel="preload" href="fonts/hina-mincho-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Hina Mincho";font-display:swap;src:url("fonts/hina-mincho-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2212,U+FEFF,U+FFFD}
+@font-face{font-family:"Hina Mincho";font-display:swap;src:url("fonts/hina-mincho-vietnamese.woff2") format("woff2");unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:"Hina Mincho";font-display:swap;src:url("fonts/hina-mincho-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C4}
+:root{--then:#15100c;--quy:#e6c88a;--dong:#c9a45c;--cream:#efe4cc;--muted:#cdbb9c;--seal:#a8321f;--seal-ink:#f6e9d4}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--then);color:var(--cream)}
+body{min-height:100dvh;display:grid;place-items:center;padding:24px;font-family:"Times New Roman","Noto Serif","Liberation Serif",serif;
+  background:radial-gradient(circle at 50% 42%,rgba(201,164,92,.13),transparent 58%),var(--then)}
+main{width:100%;max-width:34rem;text-align:center}
+.drum{width:min(58vw,15rem);aspect-ratio:1;margin:0 auto;color:var(--dong);position:relative}
+.drum svg{width:100%;height:100%;animation:turn 40s linear infinite}
+.drum::before,.drum::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(201,164,92,.35)}
+.drum::before{inset:-6%}.drum::after{inset:-14%;border-style:dashed;border-color:rgba(201,164,92,.18)}
+@keyframes turn{to{transform:rotate(360deg)}}
+h1{font-family:"Hina Mincho","Times New Roman",serif;font-weight:400;color:var(--quy);font-size:clamp(2.1rem,7vw,3.2rem);line-height:1.1;margin:2.4rem 0 .4rem}
+.seal{display:inline-grid;place-items:center;width:2.4rem;height:2.4rem;background:var(--seal);color:var(--seal-ink);font-family:"Hina Mincho",serif;
+  border-radius:2px;box-shadow:inset 0 0 0 2px var(--seal),inset 0 0 0 3.5px var(--seal-ink);transform:rotate(-4deg);font-size:.8rem;vertical-align:middle;margin-left:.5rem}
+.lead{color:var(--muted);margin:.2rem 0 2rem;font-size:1rem}
+#status{min-height:3.2em;font-family:"Hina Mincho","Times New Roman",serif;font-size:1.08rem;line-height:1.5;color:var(--cream)}
+#elapsed{color:var(--muted);font-size:.92rem}
+.go{display:inline-block;margin-top:1.2rem;min-height:44px;padding:.7rem 1.3rem;border-radius:6px;background:var(--seal);color:var(--seal-ink);text-decoration:none;font-size:.95rem}
+.go:hover{background:#7a2016}
+.go[hidden]{display:none}
+a{color:var(--quy)}
+footer{margin-top:2.6rem;color:var(--muted);font-size:.82rem;line-height:1.5}
+@media (prefers-reduced-motion:reduce){.drum svg{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="drum" aria-hidden="true">
+    <svg viewBox="-70 -70 140 140" focusable="false"><circle r="68" fill="none" stroke="currentColor" stroke-width="1.2"/><circle r="48" fill="none" stroke="currentColor" stroke-width=".6" stroke-dasharray="2 3"/><path fill="currentColor" fill-rule="evenodd" d="M-2.5,-14.8L0.0,-64.0L2.5,-14.8ZM4.2,-14.4L27.8,-57.7L8.6,-12.3ZM10.0,-11.2L50.0,-39.9L13.1,-7.3ZM13.9,-5.7L62.4,-14.2L15.0,-0.9ZM15.0,0.9L62.4,14.2L13.9,5.7ZM13.1,7.3L50.0,39.9L10.0,11.2ZM8.6,12.3L27.8,57.7L4.2,14.4ZM2.5,14.8L0.0,64.0L-2.5,14.8ZM-4.2,14.4L-27.8,57.7L-8.6,12.3ZM-10.0,11.2L-50.0,39.9L-13.1,7.3ZM-13.9,5.7L-62.4,14.2L-15.0,0.9ZM-15.0,-0.9L-62.4,-14.2L-13.9,-5.7ZM-13.1,-7.3L-50.0,-39.9L-10.0,-11.2ZM-8.6,-12.3L-27.8,-57.7L-4.2,-14.4ZM11,0a11,11 0 1 0 -22,0a11,11 0 1 0 22,0Z"/></svg>
+  </div>
+  <h1>Đại Việt Họa Ký<span class="seal" aria-hidden="true">Ký</span></h1>
+  <p class="lead">Hỏi chuyện Ngô Quyền, Trần Hưng Đạo, Nguyễn Trãi và Quang Trung.</p>
+  <p id="status" role="status" aria-live="polite">Đang gọi máy chủ…</p>
+  <p id="elapsed" aria-hidden="true"></p>
+  <a id="go" class="go" href="https://dai-viet-hoa-ky.onrender.com/" hidden>Vào thẳng</a>
+  <noscript><p><a class="go" href="https://dai-viet-hoa-ky.onrender.com/">Vào Đại Việt Họa Ký</a></p></noscript>
+  <footer>Máy chủ miễn phí tự ngủ khi lâu không có người vào, lần đầu mở có thể mất chừng một phút.<br>Các nhân vật do AI nhập vai, có thể sai với sử sách.</footer>
+</main>
+<script>
+(function () {
+  var APP = document.querySelector('meta[name="app-url"]').content.replace(/\/+$/, "");
+  // ?vao=/tro-chuyen/nguyen-trai: vào thẳng màn chat một nhân vật (chỉ nhận đường dẫn nội bộ của app).
+  var vao = new URLSearchParams(location.search).get("vao") || "/";
+  if (!/^\/(tro-chuyen\/[a-z-]{2,40})?$/.test(vao)) vao = "/";
+  var target = APP + vao;
+  var status = document.getElementById("status");
+  var elapsedEl = document.getElementById("elapsed");
+  var go = document.getElementById("go");
+  go.href = target;
+  var start = Date.now();
+  var waking = false;
+  var done = false;
+
+  function secs() { return Math.round((Date.now() - start) / 1000); }
+  function enter() {
+    if (done) return;
+    done = true;
+    location.replace(target);
+  }
+  // Chỉ coi là sẵn sàng khi chính app trả lời (JSON có app = "dai-viet-hoa-ky", kèm CORS). Trang chờ của Render
+  // lúc máy chủ đang ngủ không có header CORS nên lời gọi lỗi, không bị nhận nhầm.
+  function ping() {
+    var ctrl = "AbortController" in window ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, 10000) : 0;
+    return fetch(APP + "/api/health", { cache: "no-store", mode: "cors", signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { return !!d && d.app === "dai-viet-hoa-ky"; })
+      .catch(function () { return false; })
+      .then(function (ok) { clearTimeout(t); return ok; });
+  }
+  function showWaking() {
+    if (waking) return;
+    waking = true;
+    status.textContent = "Máy chủ đang thức dậy, thường mất chừng một phút. Trang sẽ tự chuyển vào khi sẵn sàng.";
+  }
+  setInterval(function () {
+    if (done) return;
+    var s = secs();
+    if (s >= 2) showWaking();
+    if (waking) elapsedEl.textContent = "Đã chờ " + s + " giây";
+    if (s >= 90 && go.hidden) {
+      status.textContent = "Máy chủ khởi động lâu hơn thường lệ. Trang vẫn đang chờ, hoặc bạn bấm Vào thẳng để thử.";
+      go.hidden = false;
+    }
+  }, 1000);
+  (function loop() {
+    ping().then(function (ok) {
+      if (ok) {
+        if (!waking) return enter();
+        status.textContent = "Máy chủ đã sẵn sàng. Đang vào…";
+        setTimeout(enter, 500);
+        return;
+      }
+      showWaking();
+      setTimeout(loop, 2500);
+    });
+  })();
+})();
+</script>
+</body>
+</html>

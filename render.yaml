@@ -1,0 +1,31 @@
+# Cấu hình Render (Blueprint) cho Đại Việt Họa Ký, Phase 7.
+# Web service gói miễn phí, vùng Singapore; push lên main là tự deploy.
+# Mọi khóa chỉ nằm trong biến môi trường của Render (sync: false: nhập trên Render Dashboard khi tạo), không ở repo.
+services:
+  - type: web
+    name: dai-viet-hoa-ky
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: commit
+    # Bước build: cài gói, chuẩn bị chỉ mục video (lấy từ bản đang chạy rồi cập nhật), rồi build Next.js.
+    buildCommand: npm ci && npm run build:render
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: YOUTUBE_API_KEYS
+        sync: false
+      # Khóa ký đề bài video / tranh: Render tự sinh, cố định qua các lần deploy.
+      - key: VIDEO_BRIEF_SECRET
+        generateValue: true
+      - key: PAINTING_BRIEF_SECRET
+        generateValue: true
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
