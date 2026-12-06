@@ -25,7 +25,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Điền URL app
         env:
           APP_URL: ${{ vars.APP_URL }}
@@ -33,9 +33,9 @@ jobs:
           if [ -n "$APP_URL" ]; then
             sed -i "s#https://dai-viet-hoa-ky.onrender.com#${APP_URL%/}#g" gateway/index.html
           fi
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: gateway
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
