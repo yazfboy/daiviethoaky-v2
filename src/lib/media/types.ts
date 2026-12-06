@@ -1,4 +1,5 @@
 import type { CharacterId } from "@/lib/characters";
+import type { SaBanRef } from "@/lib/saBan/types";
 
 // Kiểu dữ liệu của kho minh họa (dùng chung trình duyệt và server, không có bí mật).
 // Phase 3: ảnh tư liệu (kho cố định). Phase 4: đoạn video tìm và cắt lúc người dùng hỏi (không có kho cố định).
@@ -101,5 +102,5 @@ export interface PaintingRef {
   caption: string;
 }
 
-/** Tham chiếu một minh họa trong lịch sử trò chuyện. */
-export type MediaRef = { kind: "image"; id: string } | VideoClip | PaintingRef;
+/** Tham chiếu một minh họa trong lịch sử trò chuyện. Phase 8 thêm sa bàn (mã trận và mã giai đoạn). */
+export type MediaRef = { kind: "image"; id: string } | VideoClip | PaintingRef | SaBanRef;

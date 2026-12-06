@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { memo, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useState, type ReactNode } from "react";
 import { PulseStar } from "@/components/motion/DrumStar";
 import { Emblem } from "@/components/home/Emblem";
 import type { CharacterId } from "@/lib/characters";
@@ -13,16 +13,29 @@ import type { ImageMedia, PaintingRef, VideoClip } from "@/lib/media/types";
 import { formatClock, videoNatureLabel, watchUrl } from "@/lib/media/video";
 import { imageSrcSet, imageUrl, natureLabel, PANEL_SIZES, PANEL_WIDTHS } from "@/lib/media/urls";
 
+// Sa bàn (Phase 8): chunk riêng, chỉ tải khi có sa bàn để hiện.
+const SaBanDesktop = lazy(() => import("@/components/saBan/SaBanPanel").then((mod) => ({ default: mod.SaBanDesktop })));
+const SaBanMobile = lazy(() => import("@/components/saBan/SaBanPanel").then((mod) => ({ default: mod.SaBanMobile })));
+
+/** Sa bàn đang hiện: lượt đáp, trận, giai đoạn đang xem. */
+export interface PanelSaBan {
+  turn: string;
+  battle: string;
+  stage: string;
+}
+
 /**
- * Vùng minh họa: ảnh tư liệu (Phase 3) hoặc tranh cổ phong do AI vẽ dự phòng (Phase 5).
- * Thứ tự ưu tiên hiển thị trong một lượt: ảnh tư liệu → tranh AI → trống. Lượt cũ có video (Phase 4, gỡ ở Phase 8)
- * hiện thêm thẻ link mở YouTube đúng mốc: không nhúng trình phát, không tải ảnh xem trước.
+ * Vùng minh họa: sa bàn trận đánh (Phase 8), ảnh tư liệu (Phase 3) hoặc tranh cổ phong do AI vẽ dự phòng (Phase 5).
+ * Thứ tự ưu tiên hiển thị trong một lượt: sa bàn → ảnh tư liệu → tranh AI → trống. Lượt cũ có video (Phase 4, gỡ ở
+ * Phase 8) hiện thêm thẻ link mở YouTube đúng mốc: không nhúng trình phát, không tải ảnh xem trước.
  * - Máy tính (>= md): cột bên phải, cao theo khung chat.
  * - Điện thoại: dải gọn phía trên lời thoại (không che lời thoại hay ô nhập), chạm để xem bản lớn.
  * Ảnh/tranh hỏng link thì ẩn hẳn (báo lên qua onBroken / onPaintingBroken), không để khung vỡ.
  */
 // memo: màn chat render lại mỗi lần gõ phím; khung minh họa chỉ vẽ lại khi tư liệu hay trạng thái tìm đổi.
 export const IllustrationPanel = memo(function IllustrationPanel({
+  saBan = null,
+  onSaBanStage,
   image,
   painting = null,
   legacyVideo = null,
@@ -34,6 +47,10 @@ export const IllustrationPanel = memo(function IllustrationPanel({
   character,
   limitNotice = null,
 }: {
+  /** Sa bàn đang hiện (Phase 8); có sa bàn thì không hiện ảnh hay tranh. */
+  saBan?: PanelSaBan | null;
+  /** Đổi giai đoạn sa bàn (nút tới/lui ở khung minh họa và ở chế độ xem lớn). */
+  onSaBanStage?: (turn: string, stage: string) => void;
   /** Ảnh tư liệu đang hiện (null: chưa có). */
   image: ImageMedia | null;
   /** Tranh AI vẽ dự phòng đang hiện (chỉ dùng khi không có ảnh tư liệu). */
@@ -53,7 +70,11 @@ export const IllustrationPanel = memo(function IllustrationPanel({
   /** Lời báo minh họa tạm nghỉ vì vượt giới hạn tần suất, kèm thời gian chờ (Phase 7). */
   limitNotice?: string | null;
 }) {
-  const [viewing, setViewing] = useState<ViewableMedia | null>(null);
+  // "sa-ban": đang xem lớn sa bàn của khung minh họa (giai đoạn đi theo khung, đổi ở đâu cũng khớp).
+  const [viewing, setViewing] = useState<ViewableMedia | "sa-ban" | null>(null);
+  // Điện thoại: người dùng thu gọn sa bàn về dải 56 px; giữ lựa chọn cho các sa bàn sau trong phiên.
+  const [mapCollapsed, setMapCollapsed] = useState(false);
+  const stageChange = onSaBanStage ?? noop;
   // Giảm chuyển động: minh họa đổi tức thì, không mở cuộn.
   const reduce = useReducedMotion();
 
@@ -86,7 +107,9 @@ export const IllustrationPanel = memo(function IllustrationPanel({
     </p>
   );
   // Khóa của minh họa đang hiện: đổi khóa thì minh họa mới "mở cuộn" ra, minh họa cũ mờ đi.
-  const visualKey = image
+  const visualKey = saBan
+    ? `s|${saBan.turn}|${saBan.battle}`
+    : image
     ? `i|${image.id}`
     : painting
       ? `p|${painting.id}`
@@ -98,7 +121,20 @@ export const IllustrationPanel = memo(function IllustrationPanel({
   const panelInfo = character ? HOME_PANELS[character.id] : null;
 
   // ───────────── Điện thoại ─────────────
-  const mobile: ReactNode = (
+  const mobile: ReactNode = saBan ? (
+    <Suspense fallback={<div className="min-h-14 bg-paper-deep/50" />}>
+      <SaBanMobile
+        turn={saBan.turn}
+        battle={saBan.battle}
+        stage={saBan.stage}
+        onStage={stageChange}
+        onOpenLarge={() => setViewing("sa-ban")}
+        seekingText={seekingText}
+        collapsed={mapCollapsed}
+        onCollapsed={setMapCollapsed}
+      />
+    </Suspense>
+  ) : (
     <>
       <div className="flex min-h-14 items-center gap-3 bg-paper-deep/50 px-4 py-1.5">
         {image && imgProps ? (
@@ -161,7 +197,21 @@ export const IllustrationPanel = memo(function IllustrationPanel({
 
   // ───────────── Máy tính ─────────────
   let desktop: ReactNode;
-  if (image && imgProps) {
+  if (saBan) {
+    desktop = (
+      <Suspense fallback={<div className="flex-1 bg-[#efe4cc]" />}>
+        <SaBanDesktop
+          turn={saBan.turn}
+          battle={saBan.battle}
+          stage={saBan.stage}
+          onStage={stageChange}
+          onOpenLarge={() => setViewing("sa-ban")}
+          seekingText={seekingText}
+          earlier={earlier}
+        />
+      </Suspense>
+    );
+  } else if (image && imgProps) {
     desktop = (
       <>
         <button
@@ -284,10 +334,16 @@ export const IllustrationPanel = memo(function IllustrationPanel({
         </AnimatePresence>
       </div>
 
-      <MediaViewer media={viewing} onClose={() => setViewing(null)} />
+      <MediaViewer
+        media={viewing === "sa-ban" ? (saBan ? { kind: "sa-ban", ...saBan } : null) : viewing}
+        onClose={() => setViewing(null)}
+        onSaBanStage={stageChange}
+      />
     </aside>
   );
 });
+
+function noop() {}
 
 /** Link mở đoạn video cũ trên YouTube đúng mốc, trong thẻ mới. Vùng bấm cao 44px. */
 function YouTubeLink({ clip, short = false }: { clip: VideoClip; short?: boolean }) {

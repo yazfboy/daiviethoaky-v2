@@ -282,7 +282,8 @@ describe("decideShot", () => {
       return JSON.stringify({ reason: "x", topic: "bach-dang-1288", video: { need: true, query: "Bạch Đằng 1288", years: [], avoid: [] } });
     };
     const o = await decideShot({ characterId: "tran-hung-dao", messages: ask("Kể trận Bạch Đằng 1288"), pool: pool(), call, enabled: true });
-    expect(system).toBe(DIRECTOR_SYSTEM);
+    // Trần Hưng Đạo xem được sa bàn trận 938: phần đầu vẫn là luật đạo diễn, nối thêm luật sa bàn.
+    expect(system.startsWith(DIRECTOR_SYSTEM)).toBe(true);
     expect(system).not.toMatch(/video/i);
     expect(o.shot.kind).toBe("image");
     expect(Object.keys(o)).not.toContain("videoBrief");

@@ -632,6 +632,12 @@ html[data-consent="1"] .consent-gate-ssr {
   border-left: 3px solid var(--color-gold);
 }
 
+/* Vùng cuộn của sa bàn (Phase 8): còn nội dung bên dưới (data-more) thì chữ mờ dần ở mép dưới, báo cần cuộn tiếp. */
+.scroll-cue[data-more="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.25rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2.25rem), transparent);
+}
+
 }
 
 /* ------------------------------------------------------------------ */

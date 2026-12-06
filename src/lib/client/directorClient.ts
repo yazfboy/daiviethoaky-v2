@@ -3,6 +3,7 @@ import { noteFailure } from "@/lib/client/apiStatus";
 import type { DirectorResponse, Shot } from "@/lib/directorProtocol";
 import { getImage } from "@/lib/media/catalog";
 import { sanitizePaintingBrief, type SignedPaintingBrief } from "@/lib/paintingProtocol";
+import { parseSaBanCode } from "@/lib/saBan/catalog";
 
 // Gọi AI Đạo diễn (POST /api/director) song song với lời thoại.
 // Mọi lỗi (mạng, server, quá giờ, dữ liệu lạ) đều thành "không ảnh": minh họa không bao giờ báo lỗi vào chat.
@@ -21,6 +22,8 @@ export async function requestShot(opts: {
   characterId: string;
   messages: ChatTurn[];
   shown: string[];
+  /** Sa bàn đang mở ở khung minh họa, mã "<trận>/<giai đoạn>" (Phase 8). */
+  open?: string | null;
   signal: AbortSignal;
 }): Promise<DirectorResult> {
   const ac = new AbortController();
@@ -35,6 +38,7 @@ export async function requestShot(opts: {
         characterId: opts.characterId,
         messages: opts.messages,
         shown: opts.shown,
+        ...(opts.open ? { open: opts.open } : {}),
       }),
       signal: ac.signal,
     });
@@ -49,6 +53,14 @@ export async function requestShot(opts: {
     const painting = pBrief && typeof pSig === "string" ? { ...pBrief, sig: pSig } : null;
     if (shot?.kind === "image" && typeof shot.mediaId === "string" && getImage(shot.mediaId)) {
       return { shot, painting: null };
+    }
+    // Sa bàn (Phase 8): chỉ nhận mã có trong danh mục; ảnh dự phòng phải có trong kho, không thì bỏ.
+    if (shot?.kind === "sa-ban") {
+      const ref = parseSaBanCode(`${shot.battle}/${shot.stage}`);
+      if (ref) {
+        const fb = typeof shot.fallbackMediaId === "string" && getImage(shot.fallbackMediaId) ? shot.fallbackMediaId : null;
+        return { shot: { kind: "sa-ban", ...ref, ...(fb ? { fallbackMediaId: fb } : {}) }, painting: null };
+      }
     }
     return { shot: NONE, painting };
   } catch {

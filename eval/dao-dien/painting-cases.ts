@@ -11,6 +11,8 @@ export type PaintingExpectation =
       truth: string;
     }
   | { kind: "image"; topicId: string }
+  /** Phase 8: lượt kể về trận có sa bàn ra sa bàn của trận ấy, không vẽ tranh (AC5). */
+  | { kind: "sa-ban"; battle: string }
   | { kind: "none" };
 
 export interface PaintingCase {

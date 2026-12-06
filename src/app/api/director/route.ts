@@ -31,8 +31,11 @@ export async function POST(req: Request): Promise<Response> {
     : [];
   // Tranh AI dự phòng (Phase 5): chỉ bật khi PAINTING_ENABLED không bị tắt bằng biến môi trường.
   const painting = isPaintingEnabled();
+  // Sa bàn đang mở (Phase 8): decideShot kiểm lại mã theo danh mục và đời nhân vật; ở đây chỉ chặn dữ liệu quá dài.
+  const rawOpen = (body as { open?: unknown }).open;
+  const open = typeof rawOpen === "string" && rawOpen.length <= 80 ? rawOpen : null;
 
-  const outcome = await decideShot({ characterId: v.characterId, messages: v.messages, shown, painting, signal: req.signal });
+  const outcome = await decideShot({ characterId: v.characterId, messages: v.messages, shown, painting, open, signal: req.signal });
   console.log(formatDirectorLog(v.characterId, v.messages, outcome));
 
   // Đề bài tranh được ký kèm nhân vật và câu hỏi.

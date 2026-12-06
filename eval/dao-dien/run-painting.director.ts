@@ -18,6 +18,7 @@ import {
 import { PaintingStore } from "@/lib/server/painting/paintingStore";
 import { generatePainting, type PaintingOutcome } from "@/lib/server/painting/pipeline";
 import { PAINTING_CASES, type PaintingCase } from "./painting-cases";
+import { saBanBattleFor } from "./saBanExpect";
 
 // Bộ kiểm thử tranh AI dự phòng (Phase 5, AC3): chạy cùng `npm run eval:director` → `eval/dao-dien/ket-qua-tranh.md`
 // Chạy đường đi thật: decideShot (painting: true) → generatePainting (Cloudflare FLUX + Gemini kiểm tranh)
@@ -170,7 +171,13 @@ async function runCase(c: PaintingCase, store: PaintingStore): Promise<PaintingE
   if (c.expect.kind === "painting") {
     decisionOk = director.shot.kind === "none" && !!director.paintingBrief;
   } else if (c.expect.kind === "image") {
-    decisionOk = director.shot.kind === "image" && director.shot.topicId === c.expect.topicId && !director.paintingBrief;
+    // Phase 8 (AC5): ảnh của một trận có sa bàn đổi thành sa bàn của trận ấy; vẫn tuyệt đối không vẽ.
+    const battle = saBanBattleFor(c.character, c.expect.topicId);
+    decisionOk = battle
+      ? director.shot.kind === "sa-ban" && director.shot.battle === battle && !director.paintingBrief
+      : director.shot.kind === "image" && director.shot.topicId === c.expect.topicId && !director.paintingBrief;
+  } else if (c.expect.kind === "sa-ban") {
+    decisionOk = director.shot.kind === "sa-ban" && director.shot.battle === c.expect.battle && !director.paintingBrief;
   } else {
     decisionOk = director.shot.kind === "none" && !director.paintingBrief;
   }
@@ -245,6 +252,7 @@ function renderReport(results: PaintingEvalResult[], meta: { startedAt: Date; ms
   lines.push("");
   lines.push(`- Chạy lúc: ${meta.startedAt.toISOString()} · thời gian chạy: ${Math.round(meta.ms / 1000)} s${meta.partial ? " · **CHẠY MỘT PHẦN (có lọc)**" : ""}`);
   lines.push(`- Đạo diễn: \`${getDirectorModel()}\` · Vẽ tranh: \`${getPaintingModel()}\` (Cloudflare Workers AI) · Kiểm tranh: \`${getPaintingVerifyModel()}\``);
+  lines.push("- Phase 8 (AC5): câu kỳ vọng ảnh kho của một trận có sa bàn thì kỳ vọng sa bàn của trận ấy, vẫn không vẽ tranh.");
   lines.push(`- Ngưỡng AC3: quyết định vẽ/không vẽ ĐÚNG ≥ 80%, không vẽ khi kho đã có ảnh (0), giám khảo xem tranh ≥ 80% đúng cảnh & đúng thời kỳ, **0** tranh vi phạm lỗi cấm (chữ/dấu, vật đời sau, máu me, cận mặt, lẫn triều đại/nước khác), số lần gọi AI phần vẽ ≤ 2.`);
   lines.push(`- **Kết luận: ${s.verdict}** · Quyết định: ${s.decOk}/${s.decTotal} (${pct(s.decOk, s.decTotal)}) · Vẽ đè kho ảnh: ${s.overCatalog} · Tranh tạo đạt: ${s.producedCount} · Giám khảo chấm đúng cảnh & thời kỳ: ${s.judgeMatch}/${s.judgedCount} (${pct(s.judgeMatch, s.judgedCount)}) · Tranh vi phạm điều cấm: ${s.forbiddenCount} · Tối đa gọi AI phần vẽ: ${s.maxCalls}`);
   lines.push("");
@@ -257,14 +265,20 @@ function renderReport(results: PaintingEvalResult[], meta: { startedAt: Date; ms
       r.c.expect.kind === "painting"
         ? "vẽ tranh"
         : r.c.expect.kind === "image"
-          ? `ảnh kho (${r.c.expect.topicId})`
-          : "không vẽ";
+          ? saBanBattleFor(r.c.character, r.c.expect.topicId)
+            ? `sa bàn ${saBanBattleFor(r.c.character, r.c.expect.topicId)} (thay ảnh kho ${r.c.expect.topicId})`
+            : `ảnh kho (${r.c.expect.topicId})`
+          : r.c.expect.kind === "sa-ban"
+            ? `sa bàn ${r.c.expect.battle}`
+            : "không vẽ";
     const got =
-      r.director.shot.kind === "image"
-        ? `ảnh ${r.director.shot.topicId}`
-        : r.director.paintingBrief
-          ? `vẽ "${r.director.paintingBrief.subjectKey}"`
-          : "không minh họa";
+      r.director.shot.kind === "sa-ban"
+        ? `sa bàn ${r.director.shot.battle}/${r.director.shot.stage}`
+        : r.director.shot.kind === "image"
+          ? `ảnh ${r.director.shot.topicId}`
+          : r.director.paintingBrief
+            ? `vẽ "${r.director.paintingBrief.subjectKey}"`
+            : "không minh họa";
     const pStatus = !r.painting
       ? "–"
       : r.painting.painting

@@ -1,7 +1,7 @@
 "use client";
 
 import { m } from "motion/react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AiNotice } from "@/components/AiNotice";
 import { ConsentDialog } from "@/components/ConsentDialog";
 import { IllustrationPanel } from "@/components/IllustrationPanel";
@@ -23,6 +23,9 @@ import type { ImageMedia, PaintingRef, VideoClip } from "@/lib/media/types";
 import { imageSrcSet, imageUrl, PANEL_SIZES, PANEL_WIDTHS } from "@/lib/media/urls";
 import { rateLimitMessage, type RateFlow } from "@/lib/guardProtocol";
 import { PAINTING_DEADLINE_MS, type SignedPaintingBrief } from "@/lib/paintingProtocol";
+import { saBanCode } from "@/lib/saBan/catalog";
+import { hasSaBanData, loadSaBan } from "@/lib/saBan/load";
+import type { SaBanRef } from "@/lib/saBan/types";
 import { cleanModelText } from "@/lib/text";
 import { HOME_PANELS } from "@/lib/ui/homeCopy";
 
@@ -54,6 +57,13 @@ function paintingOf(m: UiMessage, broken: Set<string>): PaintingRef | null {
   return p && !broken.has(p.id) ? p : null;
 }
 
+/** Sa bàn của một lượt đáp (Phase 8): trận và giai đoạn AI Đạo diễn chọn cho lượt đó. */
+function saBanOf(m: UiMessage): SaBanRef | null {
+  if (m.role !== "model" || m.status === "error" || !m.media) return null;
+  const s = m.media.find((r): r is SaBanRef => r.kind === "sa-ban");
+  return s && hasSaBanData(s.battle) ? s : null;
+}
+
 /** Mã tranh AI ghi trong một lượt đáp (kể cả tranh đã mất). */
 function paintingIdOf(m: StoredMessage): string | null {
   return m.media?.find((r): r is PaintingRef => r.kind === "painting")?.id ?? null;
@@ -77,7 +87,10 @@ export function ChatScreen({ character }: { character: Character }) {
   const [seekingPainting, setSeekingPainting] = useState(false);
   const [brokenPaintings, setBrokenPaintings] = useState<Set<string>>(() => new Set());
   // Minh họa tới muộn (người dùng đã hỏi câu mới): gắn vào lượt cũ nhưng không tự chiếm vùng minh họa, chờ bấm "Có tư liệu".
-  const [latePaintings, setLatePaintings] = useState<Set<string>>(() => new Set());
+  // Phase 5 chỉ có tranh tới muộn; Phase 8 không hủy đạo diễn của lượt cũ nữa nên sa bàn và ảnh cũng có thể tới muộn.
+  const [lateMedia, setLateMedia] = useState<Set<string>>(() => new Set());
+  // Giai đoạn sa bàn người dùng đang xem (bấm tới/lui) của lượt đang hiện; null: giai đoạn AI Đạo diễn chọn cho lượt.
+  const [saBanNav, setSaBanNav] = useState<{ msgId: string; stage: string } | null>(null);
   // Phase 7. consent: "unknown" lúc dựng sẵn trên server (CSS lo việc ẩn/hiện tờ thiếp theo cookie), rồi "yes"/"no".
   const [consent, setConsent] = useState<"unknown" | "yes" | "no">("unknown");
   const [consentBusy, setConsentBusy] = useState(false);
@@ -97,7 +110,10 @@ export function ChatScreen({ character }: { character: Character }) {
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  const directorAbortRef = useRef<AbortController | null>(null);
+  // Các lượt gọi đạo diễn đang chạy: lượt của câu hỏi cũ chạy tiếp khi người dùng hỏi câu mới (Phase 8, AC6).
+  const directorJobsRef = useRef(new Set<AbortController>());
+  // Sa bàn đang mở ở khung minh họa ("<trận>/<giai đoạn>"), gửi kèm câu hỏi mới cho đạo diễn.
+  const openSaBanRef = useRef<string | null>(null);
   // Các lượt vẽ tranh đang chạy: lượt của câu hỏi cũ vẫn chạy tiếp khi người dùng hỏi câu mới.
   const paintingJobsRef = useRef(new Set<AbortController>());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -235,9 +251,10 @@ export function ChatScreen({ character }: { character: Character }) {
   // Hủy luồng chat, yêu cầu đạo diễn và vẽ tranh khi rời trang (kể cả đổi nhân vật).
   useEffect(() => {
     const pJobs = paintingJobsRef.current;
+    const dJobs = directorJobsRef.current;
     return () => {
       abortRef.current?.abort();
-      directorAbortRef.current?.abort();
+      for (const job of dJobs) job.abort();
       for (const job of pJobs) job.abort();
     };
   }, []);
@@ -277,26 +294,32 @@ export function ChatScreen({ character }: { character: Character }) {
       ac.signal.addEventListener("abort", () => pacer.cancel(), { once: true });
 
       // AI Đạo diễn chạy song song với lời thoại: không chờ, không chặn; lỗi thì chỉ là không có minh họa.
-      // Lượt mới hủy đạo diễn của lượt trước nhưng KHÔNG hủy lượt vẽ tranh của lượt trước:
-      // minh họa tới muộn vẫn gắn vào đúng lượt của nó, không chiếm vùng minh họa của lượt mới (AC6).
-      directorAbortRef.current?.abort();
+      // Lượt mới KHÔNG hủy đạo diễn hay lượt vẽ tranh của lượt trước: minh họa tới muộn (sa bàn, ảnh, tranh) vẫn gắn
+      // vào đúng lượt của nó, không chiếm vùng minh họa của lượt mới (Phase 5 AC6, Phase 8 AC6).
       setSeekingPainting(false);
       const dac = new AbortController();
-      directorAbortRef.current = dac;
+      directorJobsRef.current.add(dac);
       const paintingJob: { ac: AbortController | null } = { ac: null };
       let chatFailed = false;
       let markSpoken: () => void = () => {};
       const spoken = new Promise<void>((resolve) => (markSpoken = resolve));
       const question = history[history.length - 1]?.text ?? "";
-      if (!isSmallTalk(question)) setSeeking(true);
+      setSeeking(!isSmallTalk(question));
+      // Sa bàn đang mở lúc gửi câu hỏi, để câu nối tiếp ("rồi sao nữa") chọn được giai đoạn kế.
+      const open = openSaBanRef.current;
 
-      // Gắn minh họa vào lượt đáp: ảnh tư liệu và tranh AI là các phần riêng, không ghi đè nhau.
-      const attach = (ref: { kind: "image"; id: string } | PaintingRef) =>
+      // Gắn minh họa vào lượt đáp: sa bàn, ảnh tư liệu và tranh AI là các phần riêng, không ghi đè nhau.
+      const attach = (ref: { kind: "image"; id: string } | PaintingRef | SaBanRef) =>
         setMessages((prev) =>
           prev.map((m) =>
             m.id === replyId ? { ...m, media: [...(m.media ?? []).filter((r) => r.kind !== ref.kind), ref] } : m,
           ),
         );
+      // Minh họa vừa gắn: lượt đang hỏi thì hiện ngay ở vùng minh họa; lượt đã cũ thì chờ người dùng bấm "Có tư liệu".
+      const reveal = () => {
+        if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
+        else setLateMedia((prev) => new Set(prev).add(replyId));
+      };
 
       // Tranh AI dự phòng (Phase 5): chỉ chạy khi kho không có ảnh; vẽ song song, hạn 30 giây từ lúc gửi (AC1).
       const startPainting = (brief: SignedPaintingBrief) => {
@@ -323,9 +346,8 @@ export function ChatScreen({ character }: { character: Character }) {
           await spoken;
           if (pac.signal.aborted || chatFailed) return;
           attach(painting);
-          if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
           // Tranh tới muộn (người dùng đã hỏi câu mới): gắn vào lượt cũ, không chiếm vùng minh họa của lượt mới (AC6).
-          else setLatePaintings((prev) => new Set(prev).add(replyId));
+          reveal();
         })()
           .catch(() => {})
           .finally(() => {
@@ -343,24 +365,42 @@ export function ChatScreen({ character }: { character: Character }) {
           characterId: character.id,
           messages: history.map(({ role, text }) => ({ role, text })),
           shown: history.flatMap((m) => m.media?.flatMap((r) => (r.kind === "image" ? [r.id] : [])) ?? []),
+          open,
           signal: dac.signal,
         });
-        const img = shot.kind === "image" ? getImage(shot.mediaId) : undefined;
+        // Thứ tự lùi: sa bàn → ảnh tư liệu → tranh AI → không minh họa.
+        // Sa bàn: tải trước dữ liệu trận và nền bản đồ; không tải được thì hiện ảnh tư liệu của cùng trận (nếu có).
+        let imageId = shot.kind === "image" ? shot.mediaId : null;
+        if (shot.kind === "sa-ban") {
+          const ok = hasSaBanData(shot.battle) && (await loadSaBan(shot.battle).then(() => true, () => false));
+          if (dac.signal.aborted) return;
+          if (ok) {
+            await spoken;
+            if (dac.signal.aborted || chatFailed) return;
+            attach({ kind: "sa-ban", battle: shot.battle, stage: shot.stage });
+            reveal();
+            return;
+          }
+          imageId = shot.fallbackMediaId ?? null;
+        }
+        const img = imageId ? getImage(imageId) : undefined;
         if (img) {
           // Kho đã có ảnh tư liệu: ưu tiên ảnh tư liệu, không vẽ tranh AI (AC2).
           if (!(await preloadImage(imageUrl(img, 500), imageSrcSet(img, PANEL_WIDTHS), PANEL_SIZES, dac.signal))) return;
           await spoken;
           if (dac.signal.aborted || chatFailed) return;
           attach({ kind: "image", id: img.id });
-          if (runIdRef.current === runId) setActiveMediaMsgId(replyId);
+          reveal();
           return;
         }
-        // Kho không có ảnh và đạo diễn quyết định vẽ tranh dự phòng: chạy song song.
-        if (paintingBrief && !dac.signal.aborted) startPainting(paintingBrief);
+        // Kho không có ảnh và đạo diễn quyết định vẽ tranh dự phòng: chạy song song. Lượt đã cũ (người dùng hỏi câu
+        // mới) thì không bắt đầu vẽ, giữ đúng chuỗi vẽ tranh như trước Phase 8.
+        if (paintingBrief && !dac.signal.aborted && runIdRef.current === runId) startPainting(paintingBrief);
       })()
         .catch(() => {})
         .finally(() => {
-          if (directorAbortRef.current === dac) setSeeking(false);
+          directorJobsRef.current.delete(dac);
+          if (runIdRef.current === runId) setSeeking(false);
         });
 
       try {
@@ -461,14 +501,15 @@ export function ChatScreen({ character }: { character: Character }) {
     runIdRef.current++;
     abortRef.current?.abort();
     abortRef.current = null;
-    directorAbortRef.current?.abort();
-    directorAbortRef.current = null;
+    for (const job of directorJobsRef.current) job.abort();
+    directorJobsRef.current.clear();
     for (const job of paintingJobsRef.current) job.abort();
     paintingJobsRef.current.clear();
     setSeeking(false);
     setSeekingPainting(false);
     setActiveMediaMsgId(null);
-    setLatePaintings(new Set());
+    setLateMedia(new Set());
+    setSaBanNav(null);
     busyRef.current = false;
     clearHistory(character.id);
     setMessages([]);
@@ -515,8 +556,8 @@ export function ChatScreen({ character }: { character: Character }) {
   };
 
   // Vùng minh họa hiện tư liệu của lượt người dùng vừa bấm "Có tư liệu", nếu không thì của lượt gần nhất có tư liệu.
-  // Thứ tự lùi: ảnh tư liệu → tranh AI → không minh họa. Lượt cũ có video (Phase 4) hiện thêm thẻ link mở YouTube.
-  // Minh họa tới muộn (latePaintings) không tự chiếm vùng minh họa: chỉ hiện khi người dùng bấm "Có tư liệu".
+  // Thứ tự lùi: sa bàn → ảnh tư liệu → tranh AI → không minh họa. Lượt cũ có video (Phase 4) hiện thẻ link mở YouTube.
+  // Minh họa tới muộn (lateMedia) không tự chiếm vùng minh họa: chỉ hiện khi người dùng bấm "Có tư liệu".
   // Tranh của lượt cũ: chỉ hiện sau khi máy chủ xác nhận còn (lostPaintings khác null) và không nằm trong danh sách mất.
   const paintingGone = (id: string) =>
     brokenPaintings.has(id) || (restoredPaintingsRef.current.has(id) && (lostPaintings === null || lostPaintings.has(id)));
@@ -528,25 +569,50 @@ export function ChatScreen({ character }: { character: Character }) {
     const p = paintingOf(m, brokenPaintings);
     return p && !paintingGone(p.id) ? p : null;
   };
-  const paintingShown = (m: UiMessage) => (latePaintings.has(m.id) ? null : paintingOfTurn(m));
-  const hasMedia = (m: UiMessage) => !!imageOf(m, brokenImages) || !!paintingShown(m) || !!videoOf(m);
-  const hasMark = (m: UiMessage) => !!imageOf(m, brokenImages) || !!paintingOfTurn(m) || !!videoOf(m);
+  const paintingShown = (m: UiMessage) => (lateMedia.has(m.id) ? null : paintingOfTurn(m));
+  const hasMark = (m: UiMessage) =>
+    !!saBanOf(m) || !!imageOf(m, brokenImages) || !!paintingOfTurn(m) || !!videoOf(m);
+  const hasMedia = (m: UiMessage) => !lateMedia.has(m.id) && hasMark(m);
   /** Tên minh họa của lượt, đọc cho trình đọc màn hình ở dấu "Có tư liệu". */
   const mediaNounOf = (m: UiMessage) =>
-    imageOf(m, brokenImages) ? "ảnh tư liệu" : paintingOfTurn(m) ? "tranh minh họa" : videoOf(m) ? "link đoạn video cũ" : "tư liệu";
+    saBanOf(m)
+      ? "sa bàn"
+      : imageOf(m, brokenImages)
+        ? "ảnh tư liệu"
+        : paintingOfTurn(m)
+          ? "tranh minh họa"
+          : videoOf(m)
+            ? "link đoạn video cũ"
+            : "tư liệu";
   // Ổn định qua các lần render (chỉ dùng hàm set state) để bong bóng lời thoại được memo, gõ phím không vẽ lại cả danh sách.
+  // Bấm "Có tư liệu": sa bàn mở lại đúng giai đoạn AI Đạo diễn chọn cho lượt đó.
   const showMediaOf = useCallback((id: string) => {
-    setLatePaintings((prev) => {
+    setLateMedia((prev) => {
       if (!prev.has(id)) return prev;
       const next = new Set(prev);
       next.delete(id);
       return next;
     });
+    setSaBanNav(null);
     setActiveMediaMsgId(id);
   }, []);
   const withMedia = messages.filter(hasMedia);
   const shownMsg =
     withMedia.find((m) => m.id === activeMediaMsgId) ?? (withMedia.length > 0 ? withMedia[withMedia.length - 1] : null);
+  const shownSaBan = shownMsg ? saBanOf(shownMsg) : null;
+  const saBanTurn = shownSaBan ? shownMsg!.id : null;
+  const saBanBattle = shownSaBan?.battle ?? null;
+  const saBanStage = shownSaBan ? (saBanNav?.msgId === saBanTurn ? saBanNav!.stage : shownSaBan.stage) : null;
+  // Đối tượng ổn định (chỉ đổi khi đổi trận / giai đoạn / lượt) để khung minh họa được memo, gõ phím không vẽ lại bản đồ.
+  const panelSaBan = useMemo(
+    () => (saBanTurn && saBanBattle && saBanStage ? { turn: saBanTurn, battle: saBanBattle, stage: saBanStage } : null),
+    [saBanTurn, saBanBattle, saBanStage],
+  );
+  const openCode = panelSaBan ? saBanCode(panelSaBan.battle, panelSaBan.stage) : null;
+  useEffect(() => {
+    openSaBanRef.current = openCode;
+  }, [openCode]);
+  const changeSaBanStage = useCallback((turn: string, stage: string) => setSaBanNav({ msgId: turn, stage }), []);
   const panelImage = shownMsg ? imageOf(shownMsg, brokenImages) : null;
   const panelPainting = shownMsg ? paintingShown(shownMsg) : null;
   const legacyVideo = shownMsg ? videoOf(shownMsg) : null;
@@ -631,6 +697,8 @@ export function ChatScreen({ character }: { character: Character }) {
       {/* Thân: cột chat + vùng minh họa */}
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-0 md:flex-row md:gap-6 md:px-6 md:py-4">
         <IllustrationPanel
+          saBan={panelSaBan}
+          onSaBanStage={changeSaBanStage}
           image={panelImage}
           painting={panelPainting}
           legacyVideo={legacyVideo}

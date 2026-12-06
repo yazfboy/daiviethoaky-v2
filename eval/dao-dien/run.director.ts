@@ -8,6 +8,7 @@ import { imageUrl, STANDARD_WIDTHS } from "@/lib/media/urls";
 import { decideShot, getDirectorFallbackModel, getDirectorModel, type DirectorOutcome } from "@/lib/server/director";
 import { isPaintingEnabled } from "@/lib/server/painting/paintingAi";
 import { DIRECTOR_CASES, type DirectorCase } from "./cases";
+import { expectText, matchesExpect, shotCode } from "./saBanExpect";
 
 // Bộ kiểm thử AI Đạo diễn: npm run eval:director → eval/dao-dien/ket-qua.md
 // Chạy đúng đường đi của POST /api/director (decideShot), gọi Gemini thật.
@@ -32,11 +33,12 @@ interface CaseResult {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Phase 8: câu kỳ vọng ảnh của một trận có sa bàn thì kỳ vọng sa bàn của trận ấy (xem saBanExpect.ts); ra ảnh thay
+// sa bàn tính SAI (AC5).
 function judge(c: DirectorCase, o: DirectorOutcome): Verdict {
   if (o.source === "error") return "LỖI HẠ TẦNG";
-  const got = o.shot.kind === "image" ? o.shot.topicId : "none";
-  if (got === c.expect || c.accept?.includes(got)) return "ĐÚNG";
-  if (got === "none") return "BỎ LỠ";
+  if ([c.expect, ...(c.accept ?? [])].some((want) => matchesExpect(c.character, want, o))) return "ĐÚNG";
+  if (o.shot.kind === "none") return "BỎ LỠ";
   return "SAI";
 }
 
@@ -50,7 +52,7 @@ async function runCase(c: DirectorCase): Promise<CaseResult> {
     enabled: true,
     painting: isPaintingEnabled(),
   });
-  const got = outcome.shot.kind === "image" ? outcome.shot.topicId : "none";
+  const got = shotCode(outcome);
   const paintedOverImage = !!(outcome.topicId && outcome.paintingBrief);
   // Vẽ đè chủ đề đã có ảnh trong kho là SAI.
   return { c, outcome, got, verdict: paintedOverImage ? "SAI" : judge(c, outcome) };
@@ -142,6 +144,7 @@ function renderReport(results: CaseResult[], links: LinkResult[] | null, meta: {
   lines.push(`- Chạy lúc: ${meta.startedAt.toISOString()} · thời gian chạy: ${Math.round(meta.ms / 1000)} s${meta.partial ? " · **CHẠY MỘT PHẦN (có lọc)**" : ""}`);
   lines.push(`- Model đạo diễn: chính \`${getDirectorModel()}\`, dự phòng \`${getDirectorFallbackModel() ?? "không"}\` (số lần dùng dự phòng: ${results.filter((r) => r.outcome.model && r.outcome.model !== getDirectorModel()).length}) · mức suy nghĩ: \`${process.env.DIRECTOR_THINKING_LEVEL ?? "minimal"}\` · nhiệt độ 0`);
   lines.push("- Chấm: ĐÚNG (khớp kỳ vọng hoặc kết quả chấp nhận được) · BỎ LỠ (lẽ ra có ảnh mà không có) · SAI (ảnh khác chủ đề, hoặc có ảnh ở câu kỳ vọng không ảnh) · LỖI HẠ TẦNG (gọi AI thất bại sau 2 lượt chạy lại).");
+  lines.push("- Phase 8: câu kỳ vọng ảnh của một trận có sa bàn (nhân vật được xem trận ấy) đổi thành kỳ vọng sa bàn của chính trận ấy, giai đoạn nào cũng được; ra ảnh thay sa bàn tính SAI (AC5). Giai đoạn do bộ sa bàn chấm (ket-qua-sa-ban.md).");
   lines.push("- Ngưỡng: ĐÚNG ≥ 80% và SAI = 0. Ảnh của mỗi chủ đề lấy từ kho đã duyệt nên đúng chủ đề thì đúng thời kỳ (test `npm test` soát kho).");
   lines.push(`- **Kết luận: ${o.verdict}** · ĐÚNG ${o.correct}/${results.length} (${pct(o.correct, results.length)}) · SAI ${o.wrong} · BỎ LỠ ${results.filter((r) => r.verdict === "BỎ LỠ").length} · LỖI HẠ TẦNG ${o.infra}`);
   lines.push("");
@@ -165,12 +168,12 @@ function renderReport(results: CaseResult[], links: LinkResult[] | null, meta: {
   lines.push("| Mã | Nhân vật | Câu hỏi | Kỳ vọng | Kết quả | Ảnh sẽ hiện | Chấm | Lý do của đạo diễn | Thời gian |");
   lines.push("|---|---|---|---|---|---|---|---|---|");
   for (const r of results) {
-    const expectText = r.c.expect === "none" ? "không ảnh" : `có ảnh, ${r.c.expect}`;
-    const accept = r.c.accept?.length ? ` (chấp nhận: ${r.c.accept.map((a) => (a === "none" ? "không ảnh" : a)).join(", ")})` : "";
+    const want = expectText(r.c.character, r.c.expect);
+    const accept = r.c.accept?.length ? ` (chấp nhận: ${r.c.accept.map((a) => expectText(r.c.character, a)).join(", ")})` : "";
     const img = r.outcome.shot.kind === "image" ? getImage(r.outcome.shot.mediaId) : undefined;
     const q = (r.c.history?.length ? "(nối tiếp) " : "") + r.c.question;
     lines.push(
-      `| ${r.c.id} | ${getCharacter(r.c.character)?.name} | ${cell(q)} | ${expectText}${accept} | ${r.got === "none" ? "không ảnh" : r.got} | ${img ? cell(`${img.id}: ${img.caption}`) : "–"} | ${r.verdict === "ĐÚNG" ? "ĐÚNG" : `**${r.verdict}**`} | ${cell(r.outcome.reason + (r.outcome.error ? ` (${r.outcome.error})` : ""))} | ${(r.outcome.ms / 1000).toFixed(2)} s${r.outcome.model && r.outcome.model !== getDirectorModel() ? " (dự phòng)" : ""} |`,
+      `| ${r.c.id} | ${getCharacter(r.c.character)?.name} | ${cell(q)} | ${want}${accept} | ${r.got === "none" ? "không ảnh" : r.got} | ${img ? cell(`${img.id}: ${img.caption}`) : r.outcome.shot.kind === "sa-ban" ? "sa bàn" : "–"} | ${r.verdict === "ĐÚNG" ? "ĐÚNG" : `**${r.verdict}**`} | ${cell(r.outcome.reason + (r.outcome.error ? ` (${r.outcome.error})` : ""))} | ${(r.outcome.ms / 1000).toFixed(2)} s${r.outcome.model && r.outcome.model !== getDirectorModel() ? " (dự phòng)" : ""} |`,
     );
   }
   if (links) {

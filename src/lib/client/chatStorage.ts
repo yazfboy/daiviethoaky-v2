@@ -2,11 +2,12 @@ import type { ChatRole } from "@/lib/chatProtocol";
 import { sanitizePaintingRef } from "@/lib/media/painting";
 import type { MediaRef } from "@/lib/media/types";
 import { sanitizeVideoClip } from "@/lib/media/video";
+import { sanitizeSaBanRef } from "@/lib/saBan/catalog";
 
 // Lưu lịch sử trò chuyện trong localStorage của trình duyệt, tách theo nhân vật.
 // Phase 3 thêm trường tùy chọn `media` (minh họa của lượt đáp). Lịch sử cũ không có trường này vẫn đọc được
 // nên giữ nguyên khóa v1. Phase 4 thêm `{ kind: "video", ... }`. Phase 5 thêm `{ kind: "painting", id, caption }`
-// (chỉ lưu mã + chú thích, KHÔNG lưu dữ liệu ảnh base64 vào localStorage).
+// (chỉ lưu mã + chú thích, KHÔNG lưu dữ liệu ảnh base64 vào localStorage). Phase 8 thêm `{ kind: "sa-ban", battle, stage }`.
 
 export interface StoredMessage {
   id: string;
@@ -34,6 +35,9 @@ function sanitizeMedia(raw: unknown): MediaRef[] | undefined {
     } else if (kind === "painting") {
       const painting = sanitizePaintingRef(r);
       if (painting) refs.push(painting);
+    } else if (kind === "sa-ban") {
+      const saBan = sanitizeSaBanRef(r);
+      if (saBan) refs.push(saBan);
     }
   }
   return refs.length > 0 ? refs : undefined;

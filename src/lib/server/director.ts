@@ -8,6 +8,7 @@ import { imagesOf, PRESENT_YEAR, topicsFor } from "@/lib/media/catalog";
 import { isSmallTalk } from "@/lib/media/smallTalk";
 import type { Topic } from "@/lib/media/types";
 import { sanitizePaintingBrief, type PaintingBrief } from "@/lib/paintingProtocol";
+import { battlesFor, getBattleInfo, parseSaBanCode, saBanCode, saBanCodesFor, stageIndex } from "@/lib/saBan/catalog";
 import { classifyError } from "@/lib/server/chatStream";
 import { KeyPool, parseKeys, type PoolKey } from "@/lib/server/keyPool";
 import { logExcerpt } from "@/lib/server/requestGuard";
@@ -23,6 +24,7 @@ import { logExcerpt } from "@/lib/server/requestGuard";
 //   3. Tra chủ đề → ảnh đầu tiên chưa hiện trong cuộc trò chuyện. Hết ảnh thì không thêm ảnh mới.
 // Mọi lỗi (hết hạn mức, quá giờ, mạng, JSON sai) đều thành "không ảnh"; lời thoại không bị ảnh hưởng.
 // Phase 5: thêm "painting" (đề bài vẽ tranh AI dự phòng) trong cùng lượt gọi. Phần video của Phase 4 đã gỡ ở Phase 8.
+// Phase 8: thêm "saBan" (sa bàn trận và giai đoạn) cũng trong cùng lượt gọi. Thứ tự lùi: sa bàn → ảnh → tranh → không.
 
 /** Model chính của đạo diễn: khác model chat để hạn mức (tính theo project + model) không ăn vào hạn mức của chat. */
 export const DEFAULT_DIRECTOR_MODEL = "gemini-3.1-flash-lite";
@@ -69,6 +71,20 @@ Quy tắc:
 6. "reason": một câu tiếng Việt ngắn, tối đa 15 chữ, nói vì sao chọn hoặc không chọn.
 `.trim();
 
+/**
+ * Quy tắc sa bàn (Phase 8), nối sau DIRECTOR_SYSTEM khi nhân vật có trận được xem. Đánh số 7–12 để phần quy tắc vẽ
+ * tranh (13–17) giữ nguyên từng chữ.
+ */
+export const DIRECTOR_SA_BAN_RULES = `
+SA BÀN TRẬN ĐÁNH. Ngoài "topic", điền "saBan": một mã "<trận>/<giai đoạn>" trong DANH SÁCH SA BÀN, hoặc "none".
+7. Chọn sa bàn khi câu trả lời sắp tới sẽ kể về một trận có trong danh sách: diễn biến, cách bày quân, hướng đánh, mưu kế trên trận, địa thế, kết cục. Hỏi chung về cả trận (vd "kể về trận Bạch Đằng") thì chọn giai đoạn đầu của trận.
+8. Chọn đúng giai đoạn câu hỏi nhắm tới, theo phần "Chọn khi" của từng giai đoạn. Câu hỏi nối tiếp ("rồi sao nữa", "sau đó thế nào") khi đang mở sa bàn của một trận thì chọn giai đoạn kế của trận đó; hỏi lại đúng điều đang xem thì giữ giai đoạn đang mở.
+9. Trận phải khớp với câu hỏi: theo năm, đối thủ, người chỉ huy được nhắc tới; trận Bạch Đằng năm 938 và năm 1288 là hai trận khác nhau. Câu hỏi về một trận không có trong danh sách (kể cả trận ở thời sau nhân vật) thì "saBan" = "none".
+10. Không chọn sa bàn khi hỏi về hiện vật, di tích, đền thờ, tượng, dung mạo, thơ văn, cảm nghĩ, bài học, đạo lý; khi đó xét "topic" theo các quy tắc trên.
+11. Biết là hỏi về trận nhưng không rõ giai đoạn nào thì chọn giai đoạn đầu của trận. Không chắc có nên chọn sa bàn hay không thì "none".
+12. Khi "saBan" khác "none" thì "topic" là "none" (sa bàn thay cho ảnh) và không đề nghị vẽ tranh.
+`.trim();
+
 /** Quy tắc thêm khi phần vẽ tranh AI dự phòng bật (nối sau DIRECTOR_SYSTEM; tắt thì không gửi). */
 export const DIRECTOR_PAINTING_RULES = `
 TRANH AI DỰ PHÒNG ĐANG BẬT. Ngoài "topic" (ảnh tư liệu trong kho), điền thêm "painting": đề bài vẽ một bức tranh cổ phong dự phòng CHỈ KHI kho ảnh không có chủ đề phù hợp.
@@ -83,7 +99,34 @@ const MAX_CONTEXT_TURNS = 4;
 const MAX_MODEL_CHARS = 300;
 const MAX_USER_CHARS = 400;
 
-export function buildDirectorPrompt(characterId: string, messages: ChatTurn[], topics: Topic[]): string {
+/** Danh sách sa bàn nhân vật được xem và sa bàn đang mở; nhân vật không có trận nào thì không có phần này. */
+function saBanSection(characterId: string, open: { battle: string; stage: string } | null): string[] {
+  const battles = battlesFor(characterId);
+  if (battles.length === 0) return [];
+  const list = battles
+    .map(
+      (b) =>
+        `- ${b.name}:\n` +
+        b.stages
+          .map((s, i) => `  - ${saBanCode(b.id, s.id)}: giai đoạn ${i + 1}/${b.stages.length} "${s.title}". Chọn khi: ${s.when}.`)
+          .join("\n"),
+    )
+    .join("\n");
+  const info = open ? getBattleInfo(open.battle) : undefined;
+  const at = info ? stageIndex(info, open!.stage) : -1;
+  const openLine =
+    info && at >= 0 && battles.includes(info)
+      ? `${saBanCode(info.id, open!.stage)} (${info.name}, giai đoạn ${at + 1}/${info.stages.length} "${info.stages[at].title}")`
+      : "không có";
+  return [`DANH SÁCH SA BÀN (mã dạng <trận>/<giai đoạn>):\n${list}`, `SA BÀN ĐANG MỞ Ở KHUNG MINH HỌA: ${openLine}`];
+}
+
+export function buildDirectorPrompt(
+  characterId: string,
+  messages: ChatTurn[],
+  topics: Topic[],
+  open: { battle: string; stage: string } | null = null,
+): string {
   const name = getCharacter(characterId)?.name ?? characterId;
   const present = PRESENT_YEAR[characterId as keyof typeof PRESENT_YEAR];
   const last = messages[messages.length - 1];
@@ -99,18 +142,25 @@ export function buildDirectorPrompt(characterId: string, messages: ChatTurn[], t
   return [
     `NHÂN VẬT: ${name} (hiện tại là năm ${present}; nhân vật không biết gì sau năm này).`,
     `DANH SÁCH CHỦ ĐỀ CÓ ẢNH:\n${topics.map((t) => `- ${t.id}: ${t.title}. Chọn khi: ${t.when}`).join("\n")}`,
+    ...saBanSection(characterId, open),
     `HỘI THOẠI GẦN ĐÂY:\n${context || "(chưa có)"}`,
     `CÂU HỎI MỚI NHẤT CỦA NGƯỜI DÙNG: ${last?.text.slice(0, MAX_USER_CHARS) ?? ""}`,
   ].join("\n\n");
 }
 
-export function responseSchema(topicIds: string[], opts: { painting?: boolean } = {}) {
-  const properties: Record<string, unknown> = {
-    reason: { type: Type.STRING },
-    topic: { type: Type.STRING, enum: [...topicIds, "none"] },
-  };
-  const required = ["reason", "topic"];
-  const propertyOrdering = ["reason", "topic"];
+export function responseSchema(topicIds: string[], opts: { painting?: boolean; saBanCodes?: string[] } = {}) {
+  const properties: Record<string, unknown> = { reason: { type: Type.STRING } };
+  const required = ["reason"];
+  const propertyOrdering = ["reason"];
+  // Sa bàn đứng trước topic: mô hình quyết định sa bàn trước (quy tắc 12: có sa bàn thì topic = "none").
+  if (opts.saBanCodes?.length) {
+    properties.saBan = { type: Type.STRING, enum: [...opts.saBanCodes, "none"] };
+    required.push("saBan");
+    propertyOrdering.push("saBan");
+  }
+  properties.topic = { type: Type.STRING, enum: [...topicIds, "none"] };
+  required.push("topic");
+  propertyOrdering.push("topic");
 
   if (opts.painting) {
     properties.painting = {
@@ -145,6 +195,8 @@ export interface DirectorModelRequest {
   topicIds: string[];
   /** Tranh AI dự phòng bật: lược đồ có thêm phần "painting" (đề bài vẽ tranh). */
   painting?: boolean;
+  /** Mã sa bàn nhân vật được xem (Phase 8); rỗng thì lược đồ không có "saBan". */
+  saBanCodes?: string[];
   signal: AbortSignal;
 }
 
@@ -161,7 +213,8 @@ export const geminiDirectorCall: DirectorModelCall = async (key, req) => {
   }
   const thinkingLevel = getThinkingLevel();
   const painting = req.painting === true;
-  const maxOutputTokens = painting ? 768 : 256;
+  // Có sa bàn: JSON thêm trường "saBan" (mã ~30 ký tự), nới một chút để không bị cắt.
+  const maxOutputTokens = painting ? 768 : req.saBanCodes?.length ? 320 : 256;
   const res = await client.models.generateContent({
     model: req.model,
     contents: [{ role: "user", parts: [{ text: req.prompt }] }],
@@ -171,7 +224,7 @@ export const geminiDirectorCall: DirectorModelCall = async (key, req) => {
       // Bật tranh: JSON dài hơn (đề bài, mô tả cảnh); cấp đủ token để không bị cắt giữa chừng.
       maxOutputTokens,
       responseMimeType: "application/json",
-      responseSchema: responseSchema(req.topicIds, { painting }),
+      responseSchema: responseSchema(req.topicIds, { painting, saBanCodes: req.saBanCodes }),
       ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
       abortSignal: req.signal,
     },
@@ -224,6 +277,8 @@ export interface DecideOptions {
   shown?: Iterable<string>;
   /** Bật đề bài vẽ tranh AI dự phòng (Phase 5). Mặc định false để giữ tương thích test cũ; /api/director truyền isPaintingEnabled(). */
   painting?: boolean;
+  /** Sa bàn đang mở ở khung minh họa, mã "<trận>/<giai đoạn>" (Phase 8). Mã lạ hoặc trận nhân vật không được xem thì bỏ. */
+  open?: string | null;
   signal?: AbortSignal;
   pool?: KeyPool;
   call?: DirectorModelCall;
@@ -251,12 +306,19 @@ export function pickImage(topicId: string, shown: Set<string>): string | null {
 /**
  * Đọc JSON model trả về; sai định dạng hoặc chủ đề ngoài danh sách thì coi như "none".
  * Tranh AI bật: đọc thêm đề bài vẽ tranh CHỈ KHI topic === "none" (không bao giờ vẽ thay ảnh đã có trong kho).
+ * Sa bàn (Phase 8): mã phải nằm trong danh sách nhân vật được xem (kiểm lại ở server, không tin mô hình); có sa bàn
+ * thì bỏ ảnh và đề bài vẽ tranh của cùng lượt.
  */
 export function parseDecision(
   raw: string,
   allowed: Set<string>,
-  opts: { painting?: boolean } = {},
-): { topicId: string | null; reason: string; paintingBrief?: PaintingBrief } | null {
+  opts: { painting?: boolean; saBan?: Set<string> } = {},
+): {
+  topicId: string | null;
+  reason: string;
+  paintingBrief?: PaintingBrief;
+  saBan?: { battle: string; stage: string };
+} | null {
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -264,14 +326,21 @@ export function parseDecision(
     return null;
   }
   if (!data || typeof data !== "object") return null;
-  const { topic, reason, painting: p } = data as {
+  const { topic, reason, painting: p, saBan: sb } = data as {
     topic?: unknown;
     reason?: unknown;
     painting?: unknown;
+    saBan?: unknown;
   };
   const why = typeof reason === "string" ? reason.trim().slice(0, 160) : "";
   if (typeof topic !== "string") return null;
   if (topic !== "none" && !allowed.has(topic)) return null;
+
+  // Sa bàn ngoài danh sách của nhân vật (vd trận xảy ra sau đời nhân vật) bị bỏ như "none".
+  if (opts.saBan && typeof sb === "string" && sb !== "none" && opts.saBan.has(sb)) {
+    const saBan = parseSaBanCode(sb);
+    if (saBan) return { topicId: null, reason: why, saBan };
+  }
   const topicId = topic === "none" ? null : topic;
 
   // Luật cứng (AC2, AC3): chỉ nhận đề bài vẽ khi kho KHÔNG có chủ đề ảnh phù hợp (topicId === null).
@@ -311,9 +380,13 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
     return done({ shot: NONE, topicId: null, reason: "chào hỏi / cảm ơn, không minh họa (lọc sẵn, không gọi AI)", source: "prefilter", attempts: 0 });
   }
   const topics = topicsFor(opts.characterId);
-  if (topics.length === 0) {
+  const saBanCodes = saBanCodesFor(opts.characterId);
+  if (topics.length === 0 && saBanCodes.length === 0) {
     return done({ shot: NONE, topicId: null, reason: "nhân vật chưa có chủ đề nào trong kho", source: "prefilter", attempts: 0 });
   }
+  const saBanAllowed = new Set(saBanCodes);
+  const openCode = parseSaBanCode(opts.open);
+  const open = openCode && saBanAllowed.has(saBanCode(openCode.battle, openCode.stage)) ? openCode : null;
 
   const call = opts.call ?? geminiDirectorCall;
   const attemptTimeoutMs = opts.attemptTimeoutMs ?? 5_000;
@@ -322,9 +395,10 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
   const maxAttempts = opts.maxAttempts ?? 3;
   const topicIds = topics.map((t) => t.id);
   const allowed = new Set(topicIds);
-  const prompt = buildDirectorPrompt(opts.characterId, opts.messages, topics);
-  // Nối thêm quy tắc tranh AI trong CÙNG một lượt gọi đạo diễn.
+  const prompt = buildDirectorPrompt(opts.characterId, opts.messages, topics, open);
+  // Nối thêm quy tắc sa bàn và tranh AI trong CÙNG một lượt gọi đạo diễn.
   const systemParts = [DIRECTOR_SYSTEM];
+  if (saBanCodes.length > 0) systemParts.push(DIRECTOR_SA_BAN_RULES);
   if (paintingMode) systemParts.push(DIRECTOR_PAINTING_RULES);
   const systemInstruction = systemParts.join("\n\n");
 
@@ -399,6 +473,7 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
         prompt,
         topicIds,
         ...(paintingMode ? { painting: true } : {}),
+        ...(saBanCodes.length > 0 ? { saBanCodes } : {}),
         signal: ac.signal,
       }).then(
         (raw) => resolve({ slot, ok: true, raw }),
@@ -432,7 +507,7 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
 
       if (winner.ok) {
         pool.markSuccess(key);
-        const decision = parseDecision(winner.raw, allowed, { painting: paintingMode });
+        const decision = parseDecision(winner.raw, allowed, { painting: paintingMode, saBan: saBanAllowed });
         if (!decision) {
           // JSON sai hoặc chủ đề ngoài danh sách: còn lần gọi thêm đang chạy thì chờ kết quả của nó; hết thì coi như
           // không ảnh (không gọi lần mới chỉ vì JSON hỏng).
@@ -442,6 +517,23 @@ export async function decideShot(opts: DecideOptions): Promise<DirectorOutcome> 
           return done({ shot: NONE, topicId: null, reason: "AI trả kết quả không hợp lệ, bỏ qua minh họa", source: "error", ...by, error: "INVALID_OUTPUT" });
         }
         stopAll();
+        // Sa bàn đứng đầu thứ tự lùi: không ảnh, không tranh. Kèm một ảnh của cùng trận để trình duyệt hiện thay
+        // khi không tải được sa bàn.
+        if (decision.saBan) {
+          const { battle, stage } = decision.saBan;
+          const topic = getBattleInfo(battle)?.topic;
+          const fallbackMediaId =
+            topic && topics.some((t) => t.id === topic)
+              ? (pickImage(topic, new Set(opts.shown ?? [])) ?? imagesOf(topic)[0]?.id ?? null)
+              : null;
+          return done({
+            shot: { kind: "sa-ban", battle, stage, ...(fallbackMediaId ? { fallbackMediaId } : {}) },
+            topicId: null,
+            reason: decision.reason,
+            source: "ai",
+            ...by,
+          });
+        }
         // Tranh AI chỉ có khi topicId === null (kho không có chủ đề ảnh phù hợp).
         const painting = !decision.topicId && decision.paintingBrief ? { paintingBrief: decision.paintingBrief } : {};
         if (!decision.topicId) {
@@ -498,7 +590,13 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
   // Bản public (Render) không ghi lời người dùng vào log: xem logExcerpt.
   const excerpt = logExcerpt(messages[messages.length - 1]?.text ?? "");
   const decision =
-    o.shot.kind === "image" ? `ẢNH ${o.shot.topicId} / ${o.shot.mediaId}` : o.topicId ? `KHÔNG ẢNH (chủ đề ${o.topicId})` : "KHÔNG ẢNH";
+    o.shot.kind === "sa-ban"
+      ? `SA BÀN ${o.shot.battle}/${o.shot.stage}`
+      : o.shot.kind === "image"
+        ? `ẢNH ${o.shot.topicId} / ${o.shot.mediaId}`
+        : o.topicId
+          ? `KHÔNG ẢNH (chủ đề ${o.topicId})`
+          : "KHÔNG ẢNH";
   const extra = [
     `${(o.ms / 1000).toFixed(2).replace(".", ",")} s`,
     // Gọi thêm khi lần trước chậm quá 1,5 s hoặc lỗi (cơ chế từ Phase 3).
