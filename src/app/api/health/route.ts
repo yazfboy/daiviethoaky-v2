@@ -1,5 +1,3 @@
-import { getVideoIndex } from "@/lib/server/video/videoIndex";
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -15,11 +13,7 @@ const HEADERS = {
 };
 
 export function GET(): Response {
-  const index = getVideoIndex();
-  return Response.json(
-    { ok: true, app: "dai-viet-hoa-ky", uptimeSec: Math.round(process.uptime()), videoIndex: index?.size ?? 0 },
-    { headers: HEADERS },
-  );
+  return Response.json({ ok: true, app: "dai-viet-hoa-ky", uptimeSec: Math.round(process.uptime()) }, { headers: HEADERS });
 }
 
 export function OPTIONS(): Response {

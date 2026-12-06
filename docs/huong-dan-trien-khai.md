@@ -10,28 +10,27 @@ Render không cho đổi vùng của service đã có, phải xóa rồi tạo l
 
 1. Render Dashboard → service **dai-viet-hoa-ky** → **Settings** → cuối trang **Delete Web Service** → gõ tên để xác nhận.
 2. Dashboard → **Blueprints** → Blueprint cũ → **Settings** → **Delete Blueprint**.
-3. Làm lại toàn bộ mục A bên dưới. Bản mới không có bản đang chạy để lấy chỉ mục video, nên lần build này dựng chỉ mục từ đầu (khoảng 3.000 đơn vị quota YouTube, 10–20 phút).
+3. Làm lại toàn bộ mục A bên dưới.
 4. Nếu URL mới khác `https://dai-viet-hoa-ky.onrender.com`, làm bước B.3 (biến `APP_URL`) rồi chạy lại workflow cổng vào.
 
-## A. Tạo service trên Render (khoảng 15 phút, lần build đầu thêm 10–20 phút)
+## A. Tạo service trên Render (khoảng 15 phút, cộng vài phút cho lần build đầu)
 
 1. Vào https://dashboard.render.com, đăng nhập bằng GitHub (nếu chưa có tài khoản thì tạo, gói Hobby miễn phí).
 2. Bấm **New** → **Blueprint**.
 3. Chọn repo `yazfboy/daiviethoaky-v2` (lần đầu phải bấm "Configure account" để cho Render đọc repo này), nhánh `main`.
 4. Render đọc file `render.yaml` và hiện service **dai-viet-hoa-ky** (Web Service, Free, Oregon). Đặt tên Blueprint tùy ý.
-5. Render hỏi giá trị cho 4 biến (đánh dấu `sync: false`). Dán đúng giá trị như trong file `.env` ở máy:
+5. Render hỏi giá trị cho 3 biến (đánh dấu `sync: false`). Dán đúng giá trị như trong file `.env` ở máy:
    - `GEMINI_API_KEYS`
    - `CLOUDFLARE_ACCOUNT_ID`
    - `CLOUDFLARE_API_TOKEN`
-   - `YOUTUBE_API_KEYS`
-   (`VIDEO_BRIEF_SECRET`, `PAINTING_BRIEF_SECRET` Render tự sinh, không cần nhập.)
-6. Bấm **Apply**. Render bắt đầu build lần đầu:
-   - Bước `video:prepare` dựng chỉ mục video từ đầu bằng YouTube Data API (khoảng 3.000 đơn vị quota, 10–15 phút).
-   - Các lần deploy sau chỉ lấy chỉ mục từ bản đang chạy rồi cập nhật phần mới (vài chục đơn vị, dưới 1 phút).
+   (`PAINTING_BRIEF_SECRET` Render tự sinh, không cần nhập.)
+6. Bấm **Apply**. Render cài gói và build Next.js (vài phút).
 7. Build xong, service ở trạng thái **Live**. URL dạng `https://dai-viet-hoa-ky.onrender.com` (nếu tên đã có người dùng, Render thêm đuôi, vd `dai-viet-hoa-ky-abcd.onrender.com`). **Gửi tôi URL này.**
-8. Kiểm nhanh: mở `<URL>/api/health`, phải thấy `{"ok":true,"app":"dai-viet-hoa-ky",...,"videoIndex":<số lớn hơn 0>}`.
+8. Kiểm nhanh: mở `<URL>/api/health`, phải thấy `{"ok":true,"app":"dai-viet-hoa-ky","uptimeSec":...}`.
 
 Từ đây, mỗi lần push lên `main` Render tự build và deploy (`autoDeployTrigger: commit`).
+
+Service tạo trước Phase 8 còn hai biến của phần video đã gỡ: `YOUTUBE_API_KEYS` và `VIDEO_BRIEF_SECRET`. App không đọc hai biến này nữa; xóa ở **Environment** của service cho gọn (không bắt buộc).
 
 Lưu ý gói miễn phí: máy chủ ngủ sau 15 phút không có ai vào, thức dậy mất chừng một phút; 750 giờ chạy mỗi tháng; số phút build có hạn (xem Billing trên Dashboard).
 

@@ -3,7 +3,7 @@ import "server-only";
 import { CONSENT_COOKIE, SESSION_COOKIE, type RateFlow, type RateLimitedBody } from "@/lib/guardProtocol";
 import { limiter, rateLimitEnabled, rulesFor } from "@/lib/server/rateLimit";
 
-// Chốt chặn chung cho các API tốn tài nguyên (chat, đạo diễn, video, tranh), Phase 7:
+// Chốt chặn chung cho các API tốn tài nguyên (chat, đạo diễn, tranh), Phase 7:
 // 1. Chưa xác nhận 18+ (thiếu cookie dvhk_18) → 403 CONSENT_REQUIRED, kể cả khi gọi thẳng API.
 // 2. Vượt giới hạn tần suất theo phiên hoặc theo IP → 429 RATE_LIMITED kèm Retry-After.
 

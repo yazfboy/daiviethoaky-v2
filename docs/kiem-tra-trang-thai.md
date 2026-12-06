@@ -28,15 +28,15 @@ Cách tạo tình huống:
 | A2 | Ảnh lỗi tải | Không hiện khung vỡ, vùng minh họa giữ trạng thái trước |
 | A3 | Gửi dồn quá mức đạo diễn (9 câu/phút) | Dòng báo trong vùng minh họa: "Lượt này không có minh họa vì câu hỏi đến liền nhau. Chừng N phút nữa sẽ có lại.", lời thoại vẫn chạy |
 
-## 3. Video
+## 3. Sa bàn (Phase 8)
 
 | # | Tình huống | Mong đợi |
 |---|---|---|
-| V1 | Bật "Minh họa bằng video", hỏi câu có video | Ảnh tới trước, "Đang tìm đoạn video…", rồi video đúng đoạn |
-| V2 | Không có video đạt | Giữ ảnh tư liệu, không báo lỗi |
-| V3 | Video lỗi phát / không cho nhúng | Thẻ "Xem trên YouTube" đúng mốc, hoặc lùi về ảnh |
-| V4 | Hỏi video quá 4 lần trong 10 phút | Dòng báo "Đã tìm video nhiều lần trong ít phút. Khoảng N phút nữa video có lại, trong lúc chờ minh họa dùng ảnh tư liệu." |
-| V5 | Ngay sau khi khởi động lại service | Bật video vẫn tìm được video (chỉ mục đóng gói sẵn; `GET /api/health` có `videoIndex` > 0) |
+| S1 | Hỏi Ngô Quyền "Ngài nhử quân Nam Hán vào bãi cọc thế nào?" | "Đang tìm tư liệu…", rồi sa bàn Bạch Đằng 938 mở đúng giai đoạn nhử địch, mũi tên vẽ dần; có chú giải, dòng "Sơ đồ gần đúng" và nguồn |
+| S2 | Bấm "Sau" / "Trước" (hoặc phím ← →) | Đổi giai đoạn, bản đồ lia và phóng tới vùng của giai đoạn đó |
+| S3 | Bật giảm chuyển động của hệ điều hành | Mỗi giai đoạn hiện thẳng trạng thái cuối, nút tới/lui vẫn dùng được |
+| S4 | Hỏi Ngô Quyền về trận năm 1288 | Không hiện sa bàn 1288 (trận sau đời nhân vật) |
+| S5 | Lịch sử cũ có video (Phase 4) | Thẻ link "Mở trên YouTube từ mm:ss", không nhúng trình phát, không gọi tới YouTube cho tới khi bấm |
 
 ## 4. Tranh AI
 
@@ -80,7 +80,6 @@ Cách tạo tình huống:
 |---|---|---|
 | Chat | 6/phút, 60/giờ | 40/phút, 400/giờ |
 | Đạo diễn | 8/phút, 80/giờ | 60/phút |
-| `/api/video` | 4/10 phút, 15/giờ | 15/10 phút |
 | `/api/painting` | 3/10 phút, 8/giờ | 10/10 phút |
 
 Phiên = cookie `dvhk_sid` cấp khi xác nhận 18+. Một trình duyệt khác (phiên khác) vẫn dùng bình thường, trừ khi chung IP và đã vượt mức theo IP.

@@ -275,62 +275,21 @@ describe("decideShot", () => {
     expect(Date.now() - t0).toBeLessThan(1_500);
   });
 
-  it("công tắc video tắt: gửi đúng prompt và lược đồ của Phase 3, không có đề bài video", async () => {
-    let seen: { system: string; video: boolean } | null = null;
+  it("đã gỡ video (Phase 8): prompt và lược đồ không còn phần video, trường video lạ trong JSON bị bỏ qua", async () => {
+    let system = "";
     const call: DirectorModelCall = async (_k, req) => {
-      seen = { system: req.systemInstruction, video: req.video };
+      system = req.systemInstruction;
       return JSON.stringify({ reason: "x", topic: "bach-dang-1288", video: { need: true, query: "Bạch Đằng 1288", years: [], avoid: [] } });
     };
     const o = await decideShot({ characterId: "tran-hung-dao", messages: ask("Kể trận Bạch Đằng 1288"), pool: pool(), call, enabled: true });
-    expect(seen).toEqual({ system: DIRECTOR_SYSTEM, video: false });
-    expect(o.videoBrief).toBeUndefined();
+    expect(system).toBe(DIRECTOR_SYSTEM);
+    expect(system).not.toMatch(/video/i);
+    expect(o.shot.kind).toBe("image");
+    expect(Object.keys(o)).not.toContain("videoBrief");
     expect(Object.keys(responseSchema(["a"]).properties)).toEqual(["reason", "topic"]);
-  });
-
-  it("công tắc video bật: cùng MỘT lần gọi AI trả thêm đề bài tìm video", async () => {
-    let calls = 0;
-    let system = "";
-    const call: DirectorModelCall = async (_k, req) => {
-      calls++;
-      system = req.systemInstruction;
-      expect(req.video).toBe(true);
-      return JSON.stringify({
-        reason: "hỏi Hịch tướng sĩ, không có ảnh",
-        topic: "none",
-        video: { need: true, query: "Hịch tướng sĩ Trần Hưng Đạo", years: ["1285"], avoid: [] },
-      });
-    };
-    const o = await decideShot({ characterId: "tran-hung-dao", messages: ask("Bài Hịch tướng sĩ ngài viết khi nào?"), pool: pool(), call, enabled: true, video: true });
-    expect(calls).toBe(1);
-    expect(system.startsWith(DIRECTOR_SYSTEM)).toBe(true);
-    expect(system).toContain("CÔNG TẮC VIDEO ĐANG BẬT");
-    expect(o.shot.kind).toBe("none");
-    expect(o.videoBrief).toEqual({ query: "Hịch tướng sĩ Trần Hưng Đạo", years: ["1285"], avoid: [] });
-    const line = formatDirectorLog("tran-hung-dao", ask("Bài Hịch tướng sĩ ngài viết khi nào?"), o);
-    expect(line).toContain('video: tìm "Hịch tướng sĩ Trần Hưng Đạo" (1285)');
-    expect(line).toContain("1 lần gọi");
-  });
-
-  it("công tắc video bật nhưng AI cho là không cần video, hoặc câu chào hỏi: không có đề bài", async () => {
-    const call: DirectorModelCall = async () =>
-      JSON.stringify({ reason: "hỏi đạo lý", topic: "none", video: { need: false, query: "", years: [], avoid: [] } });
-    const o = await decideShot({ characterId: "quang-trung", messages: ask("Làm vua cần đức tính gì?"), pool: pool(), call, enabled: true, video: true });
-    expect(o.videoBrief).toBeUndefined();
-    expect(formatDirectorLog("quang-trung", ask("Làm vua cần đức tính gì?"), o)).toContain("video: không cần");
-    const hi = await decideShot({ characterId: "quang-trung", messages: ask("Chào bệ hạ"), pool: pool(), call, enabled: true, video: true });
-    expect(hi.source).toBe("prefilter");
-    expect(hi.videoBrief).toBeUndefined();
-  });
-
-  it("đọc đề bài video từ JSON của AI", () => {
-    const allowed = new Set(["bach-dang-938"]);
-    const raw = JSON.stringify({ reason: "r", topic: "bach-dang-938", video: { need: true, query: "Ngô Quyền Bạch Đằng 938", years: ["938"], avoid: ["1288"] } });
-    expect(parseDecision(raw, allowed, true)).toEqual({
-      topicId: "bach-dang-938",
-      reason: "r",
-      videoBrief: { query: "Ngô Quyền Bạch Đằng 938", years: ["938"], avoid: ["1288"] },
-    });
-    expect(parseDecision(raw, allowed)).toEqual({ topicId: "bach-dang-938", reason: "r" });
+    const raw = JSON.stringify({ reason: "r", topic: "bach-dang-938", video: { need: true, query: "Ngô Quyền", years: ["938"], avoid: [] } });
+    expect(parseDecision(raw, new Set(["bach-dang-938"]))).toEqual({ topicId: "bach-dang-938", reason: "r" });
+    expect(formatDirectorLog("tran-hung-dao", ask("Kể trận Bạch Đằng 1288"), o)).not.toMatch(/video/i);
   });
 
   it("log ghi nhân vật, lượt, quyết định, lý do; không ghi khóa", async () => {

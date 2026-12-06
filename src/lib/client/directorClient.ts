@@ -3,7 +3,6 @@ import { noteFailure } from "@/lib/client/apiStatus";
 import type { DirectorResponse, Shot } from "@/lib/directorProtocol";
 import { getImage } from "@/lib/media/catalog";
 import { sanitizePaintingBrief, type SignedPaintingBrief } from "@/lib/paintingProtocol";
-import { sanitizeBrief, type SignedVideoBrief } from "@/lib/videoProtocol";
 
 // Gọi AI Đạo diễn (POST /api/director) song song với lời thoại.
 // Mọi lỗi (mạng, server, quá giờ, dữ liệu lạ) đều thành "không ảnh": minh họa không bao giờ báo lỗi vào chat.
@@ -14,8 +13,6 @@ const DIRECTOR_TIMEOUT_MS = 11_000;
 
 export interface DirectorResult {
   shot: Shot;
-  /** Đề bài tìm video kèm chữ ký của server (chỉ khi công tắc video bật và câu hỏi đáng có video). */
-  video: SignedVideoBrief | null;
   /** Đề bài vẽ tranh AI kèm chữ ký của server (chỉ khi kho không có ảnh và phần vẽ đang bật). */
   painting: SignedPaintingBrief | null;
 }
@@ -24,8 +21,6 @@ export async function requestShot(opts: {
   characterId: string;
   messages: ChatTurn[];
   shown: string[];
-  /** Công tắc "Minh họa bằng video". */
-  video: boolean;
   signal: AbortSignal;
 }): Promise<DirectorResult> {
   const ac = new AbortController();
@@ -40,28 +35,24 @@ export async function requestShot(opts: {
         characterId: opts.characterId,
         messages: opts.messages,
         shown: opts.shown,
-        ...(opts.video ? { video: true } : {}),
       }),
       signal: ac.signal,
     });
     if (!res.ok) {
       await noteFailure(res, "director");
-      return { shot: NONE, video: null, painting: null };
+      return { shot: NONE, painting: null };
     }
     const data = (await res.json()) as Partial<DirectorResponse>;
     const shot = data?.shot;
-    const brief = opts.video ? sanitizeBrief(data?.video) : null;
-    const sig = data?.video?.sig;
-    const video = brief && typeof sig === "string" ? { ...brief, sig } : null;
     const pBrief = sanitizePaintingBrief(data?.painting);
     const pSig = data?.painting?.sig;
     const painting = pBrief && typeof pSig === "string" ? { ...pBrief, sig: pSig } : null;
     if (shot?.kind === "image" && typeof shot.mediaId === "string" && getImage(shot.mediaId)) {
-      return { shot, video, painting: null };
+      return { shot, painting: null };
     }
-    return { shot: NONE, video, painting };
+    return { shot: NONE, painting };
   } catch {
-    return { shot: NONE, video: null, painting: null };
+    return { shot: NONE, painting: null };
   } finally {
     clearTimeout(timer);
     opts.signal.removeEventListener("abort", onOuter);

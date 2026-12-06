@@ -1,6 +1,5 @@
 import { getCharacter } from "@/lib/characters";
-import { paintingTimeoutMs, sanitizePaintingBrief, type PaintingResponse } from "@/lib/paintingProtocol";
-import { MAX_QUESTION_CHARS } from "@/lib/videoProtocol";
+import { MAX_QUESTION_CHARS, paintingTimeoutMs, sanitizePaintingBrief, type PaintingResponse } from "@/lib/paintingProtocol";
 import { verifyPaintingBrief } from "@/lib/server/painting/briefSign";
 import { formatPaintingLog, generatePainting } from "@/lib/server/painting/pipeline";
 import { consentRequired, hasConsent, rateLimit } from "@/lib/server/requestGuard";

@@ -15,7 +15,6 @@ function secret(): Buffer {
   if (!globalForSecret.__dvhkPaintingBriefSecret) {
     const material =
       process.env.PAINTING_BRIEF_SECRET?.trim() ||
-      process.env.VIDEO_BRIEF_SECRET?.trim() ||
       process.env.GEMINI_API_KEYS?.trim() ||
       randomBytes(32).toString("hex");
     globalForSecret.__dvhkPaintingBriefSecret = createHash("sha256").update(`dvhk-painting-brief|${material}`).digest();

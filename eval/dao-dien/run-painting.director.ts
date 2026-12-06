@@ -20,7 +20,7 @@ import { generatePainting, type PaintingOutcome } from "@/lib/server/painting/pi
 import { PAINTING_CASES, type PaintingCase } from "./painting-cases";
 
 // Bộ kiểm thử tranh AI dự phòng (Phase 5, AC3): chạy cùng `npm run eval:director` → `eval/dao-dien/ket-qua-tranh.md`
-// Chạy đường đi thật: decideShot (video: false, painting: true) → generatePainting (Cloudflare FLUX + Gemini kiểm tranh)
+// Chạy đường đi thật: decideShot (painting: true) → generatePainting (Cloudflare FLUX + Gemini kiểm tranh)
 // → giám khảo Vision ĐỘC LẬP đối chiếu từng tranh với mô tả đúng (truth) trong painting-cases.ts và 5 lỗi cấm của AC3.
 // Lọc: DIRECTOR_EVAL_ONLY=tran-hung-dao · DIRECTOR_EVAL_CASES=p-thd-01 · bỏ phần tranh: DIRECTOR_EVAL_SKIP_PAINTING=1
 
@@ -160,7 +160,7 @@ async function judgePaintingIndependently(c: PaintingCase, bytes: Buffer, mime: 
 
 async function runCase(c: PaintingCase, store: PaintingStore): Promise<PaintingEvalResult> {
   const messages: ChatTurn[] = [...(c.history ?? []), { role: "user", text: c.question }];
-  const director = await decideShot({ characterId: c.character, messages, shown: [], enabled: true, video: false, painting: true });
+  const director = await decideShot({ characterId: c.character, messages, shown: [], enabled: true, painting: true });
   if (director.source === "error") {
     return { c, director, painting: null, decisionOk: false, paintedOverCatalog: false, decisionVerdict: "LỖI HẠ TẦNG", judge: null };
   }
@@ -316,7 +316,7 @@ describe.skipIf(filteredOut)("Bộ kiểm thử Tranh AI dự phòng (Phase 5)",
           );
           await sleep(600);
         }
-        // Chạy lại tối đa 2 lượt các câu gặp lỗi hạ tầng (timeout / mạng / hết hạn mức theo phút), giống bộ ảnh & video.
+        // Chạy lại tối đa 2 lượt các câu gặp lỗi hạ tầng (timeout / mạng / hết hạn mức theo phút), giống bộ ảnh.
         for (let round = 1; round <= 2; round++) {
           const infraIdx = results.flatMap((r, i) =>
             r.decisionVerdict === "LỖI HẠ TẦNG" || r.painting?.source === "error" || r.judge?.infra ? [i] : [],

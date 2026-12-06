@@ -1,5 +1,5 @@
 import type { PaintingRef } from "@/lib/media/types";
-import { lacksDiacritics } from "@/lib/media/videoText";
+import { lacksDiacritics } from "@/lib/vietText";
 
 // Tiện ích dùng chung trình duyệt và server cho tranh AI vẽ dự phòng (Phase 5).
 

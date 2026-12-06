@@ -10,7 +10,7 @@ services:
     region: oregon
     branch: main
     autoDeployTrigger: commit
-    # Bước build: cài gói, chuẩn bị chỉ mục video (lấy từ bản đang chạy rồi cập nhật), rồi build Next.js.
+    # Bước build: cài gói rồi build Next.js (bước chuẩn bị chỉ mục video đã bỏ cùng phần video ở Phase 8).
     buildCommand: npm ci && npm run build:render
     startCommand: npm start
     healthCheckPath: /api/health
@@ -21,11 +21,7 @@ services:
         sync: false
       - key: CLOUDFLARE_API_TOKEN
         sync: false
-      - key: YOUTUBE_API_KEYS
-        sync: false
-      # Khóa ký đề bài video / tranh: Render tự sinh, cố định qua các lần deploy.
-      - key: VIDEO_BRIEF_SECRET
-        generateValue: true
+      # Khóa ký đề bài tranh: Render tự sinh, cố định qua các lần deploy.
       - key: PAINTING_BRIEF_SECRET
         generateValue: true
       - key: NEXT_TELEMETRY_DISABLED

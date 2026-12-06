@@ -2,15 +2,13 @@ import type { NextConfig } from "next";
 
 /**
  * Chính sách bảo mật nội dung (CSP):
- * - img-src: ảnh chỉ tải từ chính site, máy chủ ảnh Wikimedia Commons (Phase 3) và ảnh xem trước video YouTube
- *   (i.ytimg.com, Phase 4). Khớp ALLOWED_IMAGE_HOSTS trong src/lib/media/urls.ts và YOUTUBE_THUMB_HOST trong
- *   src/lib/media/video.ts.
- * - frame-src: khung nhúng duy nhất được phép là trình phát YouTube ở chế độ hạn chế cookie; mọi khung khác bị chặn.
- *   Khớp YOUTUBE_EMBED_HOST trong src/lib/media/video.ts.
+ * - img-src: ảnh chỉ tải từ chính site và máy chủ ảnh Wikimedia Commons (Phase 3). Khớp ALLOWED_IMAGE_HOSTS trong
+ *   src/lib/media/urls.ts. Sa bàn (Phase 8) là SVG vẽ ngay trong trang, không tải ảnh từ nơi khác.
+ * - frame-src: không cho nhúng khung nào (video YouTube đã gỡ ở Phase 8).
  */
 const CSP = [
-  "img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://i.ytimg.com",
-  "frame-src https://www.youtube-nocookie.com",
+  "img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org",
+  "frame-src 'none'",
 ].join("; ");
 
 const nextConfig: NextConfig = {

@@ -13,8 +13,8 @@ export default defineConfig({
     include: ["eval/dao-dien/**/*.director.ts"],
     environment: "node",
     testTimeout: 30 * 60_000,
-    // Chạy tuần tự từng bộ (ảnh → tranh → video) để 3 worker riêng không dồn cùng lúc vào 5 khóa Gemini miễn phí
-    // (mỗi lần cắt video tốn ~55k token; chạy chồng 3 file làm nghẽn hạn mức theo phút và gây timeout 45s).
+    // Chạy tuần tự từng bộ (ảnh → tranh → sa bàn) để các worker riêng không dồn cùng lúc vào các khóa Gemini miễn phí
+    // (chạy chồng nhiều file làm nghẽn hạn mức theo phút và gây timeout).
     fileParallelism: false,
     reporters: ["default"],
     silent: false,

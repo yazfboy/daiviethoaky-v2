@@ -55,7 +55,7 @@ export const HOME_PANELS: Record<CharacterId, HomePanel> = {
 export const HOME_TEXT = {
   title: "Đại Việt Họa Ký",
   lead: "Hỏi chuyện bốn người từng cầm quân giữ nước, từ trận Bạch Đằng năm 938 tới Đống Đa năm 1789.",
-  sub: "Họ trả lời bằng giọng của mình. Có ảnh hay đoạn video tư liệu hợp câu hỏi thì hiện kèm bên cạnh.",
+  sub: "Họ trả lời bằng giọng của mình. Bên cạnh lời kể có sa bàn trận đánh hoặc ảnh tư liệu hợp câu hỏi.",
   pick: "Chọn người để trò chuyện",
   go: "Trò chuyện",
 };

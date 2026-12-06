@@ -2,7 +2,7 @@ import "server-only";
 
 import type { CharacterId } from "@/lib/characters";
 import type { PaintingRef } from "@/lib/media/types";
-import { lacksDiacritics } from "@/lib/media/videoText";
+import { lacksDiacritics } from "@/lib/vietText";
 import { MAX_PAINTING_MS, type PaintingBrief } from "@/lib/paintingProtocol";
 import type { KeyPool } from "@/lib/server/keyPool";
 import { buildPaintingPrompt } from "@/lib/server/painting/eraStyle";

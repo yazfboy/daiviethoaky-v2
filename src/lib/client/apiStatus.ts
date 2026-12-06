@@ -1,6 +1,6 @@
 import type { RateFlow, RateLimitedBody } from "@/lib/guardProtocol";
 
-// Phase 7: các lời gọi minh họa (đạo diễn, video, tranh) vẫn lặng lẽ trả "không có minh họa" khi lỗi, nhưng báo cho
+// Phase 7: các lời gọi minh họa (đạo diễn, tranh) vẫn lặng lẽ trả "không có minh họa" khi lỗi, nhưng báo cho
 // màn chat biết hai trường hợp người dùng cần thấy: vượt giới hạn tần suất (kèm thời gian chờ) và chưa xác nhận 18+.
 
 export type ApiNotice = { type: "rate-limited"; flow: RateFlow; retryAfterSec: number } | { type: "consent-required" };

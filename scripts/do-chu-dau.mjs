@@ -3,19 +3,17 @@
 // Chạy: npm run build && npm start   (cửa sổ khác)   →   npm run do:chu-dau
 // Biến: BASE_URL (mặc định http://localhost:3000) · BASE_URL_OFF (tùy chọn cho chế độ tranh: server chạy với PAINTING_ENABLED=false)
 //       DO_CHU_DAU_LAN (số lần mỗi câu, mặc định 10)
-//       DO_CHU_DAU_CHE_DO = anh (mặc định, AC3 Phase 3) | video (AC6 Phase 4) | tranh (AC4 Phase 5)
+//       DO_CHU_DAU_CHE_DO = anh (mặc định, AC3 Phase 3) | tranh (AC4 Phase 5). Chế độ video (Phase 4) đã gỡ ở Phase 8.
 //
 // Cách đo (cùng câu hỏi, cùng điều kiện):
 // - Mỗi vòng, mỗi câu hỏi được gửi 2 lần liền nhau: một lần chỉ gọi /api/chat (TẮT, giống Phase 2),
 //   một lần BẬT gọi đúng như trình duyệt làm. Thứ tự tắt/bật đảo nhau mỗi vòng để tải của Gemini lúc đo
 //   không nghiêng về một phía.
-//   - Chế độ anh: /api/chat cùng lúc với /api/director (công tắc video tắt).
-//   - Chế độ video: /api/chat cùng lúc với chuỗi /api/director (video: true) → /api/video (nếu có đề bài).
+//   - Chế độ anh: /api/chat cùng lúc với /api/director.
 // - Chữ đầu = từ lúc gửi /api/chat tới khi nhận dòng "delta" đầu tiên (đo qua HTTP, gồm cả server).
-// - Kết quả: chế độ anh ghi eval/do-chu-dau.md; chế độ video ghi eval/do-chu-dau-video.md (giữ nguyên số đo nền
-//   Phase 3 trong eval/do-chu-dau.md để so).
+// - Kết quả: chế độ anh ghi eval/do-chu-dau.md; chế độ tranh ghi eval/do-chu-dau-tranh.md.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
@@ -23,7 +21,6 @@ const BASE_OFF = process.env.BASE_URL_OFF || "";
 const ROUNDS = Number(process.env.DO_CHU_DAU_LAN) || 10;
 const PAUSE_MS = 1500;
 const RAW_MODE = (process.env.DO_CHU_DAU_CHE_DO || "anh").trim().toLowerCase();
-const VIDEO = RAW_MODE === "video";
 const PAINTING = RAW_MODE === "tranh" || RAW_MODE === "painting";
 
 const QUESTIONS = PAINTING
@@ -73,23 +70,22 @@ async function timeChat(q, onFirstDelta, baseUrl = BASE) {
   return { ttft, total: performance.now() - t0, error: done ? null : "INTERRUPTED" };
 }
 
-async function timeDirector(q, video = false, baseUrl = BASE) {
+async function timeDirector(q, baseUrl = BASE) {
   const t0 = performance.now();
   try {
     const res = await fetch(`${baseUrl}/api/director`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: "dvhk_18=1" },
-      body: JSON.stringify({ characterId: q.characterId, messages: [{ role: "user", text: q.text }], shown: [], ...(video ? { video: true } : {}) }),
+      body: JSON.stringify({ characterId: q.characterId, messages: [{ role: "user", text: q.text }], shown: [] }),
     });
     const data = await res.json();
     return {
       ms: performance.now() - t0,
       shot: data?.shot?.kind === "image" ? data.shot.mediaId : "none",
-      brief: data?.video ?? null,
       paintingBrief: data?.painting ?? null,
     };
   } catch (e) {
-    return { ms: performance.now() - t0, shot: `lỗi: ${e.message}`, brief: null, paintingBrief: null };
+    return { ms: performance.now() - t0, shot: `lỗi: ${e.message}`, paintingBrief: null };
   }
 }
 
@@ -108,21 +104,6 @@ async function timePainting(q, brief, baseUrl = BASE) {
   }
 }
 
-async function timeVideo(q, brief) {
-  try {
-    const res = await fetch(`${BASE}/api/video`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: "dvhk_18=1" },
-      body: JSON.stringify({ characterId: q.characterId, question: q.text, brief, sig: brief.sig }),
-    });
-    const data = await res.json();
-    const c = data?.clip;
-    return { clip: c ? `${c.videoId} ${c.start}–${c.end}s (${c.nature})` : "không có video" };
-  } catch (e) {
-    return { clip: `lỗi: ${e.message}` };
-  }
-}
-
 async function runOnce(q, mode) {
   if (PAINTING) {
     // Chế độ tranh (AC4): nếu có BASE_URL_OFF (server chạy với PAINTING_ENABLED=false), cả hai phía chạy đúng luồng
@@ -135,7 +116,7 @@ async function runOnce(q, mode) {
     const firstDelta = new Promise((resolve) => (first = resolve));
     const flow = (async () => {
       await Promise.race([firstDelta, sleep(1500)]);
-      const director = await timeDirector(q, false, target);
+      const director = await timeDirector(q, target);
       if (!director.paintingBrief) return { director, painting: null };
       const p = await timePainting(q, director.paintingBrief, target);
       return { director, painting: { ...p, ms: performance.now() - t0 } };
@@ -144,23 +125,8 @@ async function runOnce(q, mode) {
     return { mode, ...chat, ...f };
   }
   if (mode === "tắt") return { mode, ...(await timeChat(q)) };
-  if (!VIDEO) {
-    const [chat, director] = await Promise.all([timeChat(q), timeDirector(q)]);
-    return { mode, ...chat, director };
-  }
-  // Bật video, như trình duyệt: gọi đạo diễn sau khi lời thoại ra chữ đầu (tối đa chờ 1,5 s), rồi tìm và cắt video.
-  const t0 = performance.now();
-  let first;
-  const firstDelta = new Promise((resolve) => (first = resolve));
-  const flow = (async () => {
-    await Promise.race([firstDelta, sleep(1500)]);
-    const director = await timeDirector(q, true);
-    if (!director.brief) return { director, video: null };
-    const v = await timeVideo(q, director.brief);
-    return { director, video: { ...v, ms: performance.now() - t0 } };
-  })();
-  const [chat, f] = await Promise.all([timeChat(q, () => first()), flow]);
-  return { mode, ...chat, ...f };
+  const [chat, director] = await Promise.all([timeChat(q), timeDirector(q)]);
+  return { mode, ...chat, director };
 }
 
 const quantile = (xs, p) => {
@@ -172,7 +138,7 @@ const sec = (ms) => (ms === null || ms === undefined ? "–" : `${(ms / 1000).to
 
 const rows = [];
 console.log(
-  `Đo chữ đầu tại ${BASE}${BASE_OFF ? ` (TẮT: ${BASE_OFF})` : ""}: ${QUESTIONS.length} câu × ${ROUNDS} vòng × (tắt + bật ${PAINTING ? "tranh AI" : VIDEO ? "video" : "đạo diễn"})`,
+  `Đo chữ đầu tại ${BASE}${BASE_OFF ? ` (TẮT: ${BASE_OFF})` : ""}: ${QUESTIONS.length} câu × ${ROUNDS} vòng × (tắt + bật ${PAINTING ? "tranh AI" : "đạo diễn"})`,
 );
 const startedAt = new Date();
 for (let round = 1; round <= ROUNDS; round++) {
@@ -182,7 +148,7 @@ for (let round = 1; round <= ROUNDS; round++) {
       const r = await runOnce(q, mode);
       rows.push({ q, round, ...r });
       console.log(
-        `[${round}] ${q.characterId.padEnd(14)} ${mode}  chữ đầu ${sec(r.ttft).padStart(7)}${r.error ? `  LỖI ${r.error}` : ""}${r.director ? `  đạo diễn ${sec(r.director.ms)} → ${r.director.shot}` : ""}${r.video ? `  video ${sec(r.video.ms)} → ${r.video.clip}` : ""}${r.painting ? `  tranh ${sec(r.painting.ms)} → ${r.painting.painting}` : ""}`,
+        `[${round}] ${q.characterId.padEnd(14)} ${mode}  chữ đầu ${sec(r.ttft).padStart(7)}${r.error ? `  LỖI ${r.error}` : ""}${r.director ? `  đạo diễn ${sec(r.director.ms)} → ${r.director.shot}` : ""}${r.painting ? `  tranh ${sec(r.painting.ms)} → ${r.painting.painting}` : ""}`,
       );
       await sleep(PAUSE_MS);
     }
@@ -200,21 +166,6 @@ if (PAINTING) {
       ? "- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau sang hai server trên cùng máy — TẮT (`PAINTING_ENABLED=false`) và BẬT (`PAINTING_ENABLED=true`), cả hai đều chạy đủ luồng trình duyệt (`/api/chat`, chờ chữ đầu tối đa 1,5 s → `/api/director` → `/api/painting` nếu có). Thứ tự đảo nhau mỗi vòng."
       : "- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau — TẮT (chỉ gọi `/api/chat`) và BẬT (luồng trình duyệt: `/api/chat`, chờ chữ đầu tối đa 1,5 s → `/api/director` → `/api/painting`). Thứ tự đảo nhau mỗi vòng.",
   );
-} else if (VIDEO) {
-  lines.push("# Đo thời gian ra chữ đầu: tắt và bật minh họa bằng video (AC6, Phase 4)");
-  lines.push("");
-  lines.push(`- Chạy lúc: ${startedAt.toISOString()} · server: \`${BASE}\` (bản build \`npm run build && npm start\`) · ${ROUNDS} vòng mỗi câu`);
-  lines.push("- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau, một lần TẮT (chỉ gọi /api/chat) và một lần BẬT VIDEO (đúng như trình duyệt: gửi /api/chat; khi lời thoại ra chữ đầu, hoặc sau tối đa 1,5 s, gọi /api/director có video: true rồi /api/video). Thứ tự đảo nhau mỗi vòng. Chữ đầu tính từ lúc gửi /api/chat tới khi nhận dòng delta đầu tiên, đo qua HTTP.");
-  // Số đo nền Phase 3 (eval/do-chu-dau.md, không ghi đè).
-  let baseline = "không đọc được eval/do-chu-dau.md";
-  try {
-    const p3 = readFileSync(path.resolve(import.meta.dirname, "..", "eval", "do-chu-dau.md"), "utf8");
-    const m = p3.match(/\*\*Tất cả\*\* \| \*\*([\d.]+ s)\*\* \| \*\*([\d.]+ s)\*\*/);
-    if (m) baseline = `trung vị TẮT ${m[1]} · BẬT (đạo diễn, ảnh) ${m[2]}`;
-  } catch {
-    // giữ dòng mặc định
-  }
-  lines.push(`- Số đo nền Phase 3 (\`eval/do-chu-dau.md\`, cùng câu hỏi): ${baseline}.`);
 } else {
   lines.push("# Đo thời gian ra chữ đầu: tắt và bật AI Đạo diễn (AC3, Phase 3)");
   lines.push("");
@@ -242,13 +193,6 @@ const dirs = rows.filter((r) => r.director).map((r) => r.director);
 const dirMs = dirs.map((d) => d.ms);
 lines.push("");
 lines.push(`- Đạo diễn (lượt BẬT): trung vị ${sec(quantile(dirMs, 0.5))}, chậm nhất ${sec(quantile(dirMs, 1))}; có ảnh ${dirs.filter((d) => d.shot !== "none" && !String(d.shot).startsWith("lỗi")).length}/${dirs.length} lượt.`);
-if (VIDEO) {
-  const vids = rows.filter((r) => r.video).map((r) => r.video);
-  const vidMs = vids.map((v) => v.ms);
-  lines.push(
-    `- Video (lượt BẬT, tính từ lúc gửi câu hỏi tới khi /api/video trả về): trung vị ${sec(quantile(vidMs, 0.5))}, p90 ${sec(quantile(vidMs, 0.9))}, chậm nhất ${sec(quantile(vidMs, 1))}; có video ${vids.filter((v) => !v.clip.startsWith("không") && !v.clip.startsWith("lỗi")).length}/${vids.length} lượt. Vòng 1 là lượt tìm và cắt thật; các vòng sau trùng đề bài nên lấy từ bộ nhớ đệm.`,
-  );
-}
 if (PAINTING) {
   const pts = rows.filter((r) => r.painting).map((r) => r.painting);
   const ptMs = pts.map((p) => p.ms);
@@ -261,15 +205,14 @@ lines.push(`- Chênh trung vị BẬT − TẮT: ${(diff / 1000).toFixed(2)} s (
 lines.push("");
 lines.push("## Từng lần đo");
 lines.push("");
-lines.push(`| Vòng | Nhân vật | Chế độ | Chữ đầu | Cả lời đáp | Đạo diễn |${VIDEO ? " Video |" : ""}${PAINTING ? " Tranh AI |" : ""} Lỗi |`);
-lines.push(`|---|---|---|---|---|---|${VIDEO ? "---|" : ""}${PAINTING ? "---|" : ""}---|`);
+lines.push(`| Vòng | Nhân vật | Chế độ | Chữ đầu | Cả lời đáp | Đạo diễn |${PAINTING ? " Tranh AI |" : ""} Lỗi |`);
+lines.push(`|---|---|---|---|---|---|${PAINTING ? "---|" : ""}---|`);
 for (const r of rows) {
-  const video = VIDEO ? ` ${r.video ? `${sec(r.video.ms)} → ${r.video.clip}` : "–"} |` : "";
   const painting = PAINTING ? ` ${r.painting ? `${sec(r.painting.ms)} → ${r.painting.painting}` : "–"} |` : "";
-  lines.push(`| ${r.round} | ${r.q.characterId} | ${r.mode} | ${sec(r.ttft)} | ${sec(r.total)} | ${r.director ? `${sec(r.director.ms)} → ${r.director.shot}` : "–"} |${video}${painting} ${r.error ?? ""} |`);
+  lines.push(`| ${r.round} | ${r.q.characterId} | ${r.mode} | ${sec(r.ttft)} | ${sec(r.total)} | ${r.director ? `${sec(r.director.ms)} → ${r.director.shot}` : "–"} |${painting} ${r.error ?? ""} |`);
 }
 lines.push("");
-const out = path.resolve(import.meta.dirname, "..", "eval", PAINTING ? "do-chu-dau-tranh.md" : VIDEO ? "do-chu-dau-video.md" : "do-chu-dau.md");
+const out = path.resolve(import.meta.dirname, "..", "eval", PAINTING ? "do-chu-dau-tranh.md" : "do-chu-dau.md");
 writeFileSync(out, lines.join("\n"), "utf8");
 console.log(`\nTrung vị chữ đầu: TẮT ${sec(quantile(offAll, 0.5))} · BẬT ${sec(quantile(onAll, 0.5))} · chênh ${(diff / 1000).toFixed(2)} s`);
 console.log(`Bảng kết quả: ${path.relative(process.cwd(), out)}`);

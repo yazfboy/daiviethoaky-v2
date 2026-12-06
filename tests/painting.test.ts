@@ -285,7 +285,7 @@ describe("AI Đạo diễn với phần vẽ tranh AI dự phòng", () => {
       topic: "bach-dang-1288",
       painting: { need: true, ...SAMPLE_BRIEF },
     });
-    const parsed = parseDecision(raw, allowed, false, true);
+    const parsed = parseDecision(raw, allowed, { painting: true });
     expect(parsed?.topicId).toBe("bach-dang-1288");
     expect(parsed?.paintingBrief).toBeUndefined();
 
@@ -314,7 +314,7 @@ describe("AI Đạo diễn với phần vẽ tranh AI dự phòng", () => {
         painting: { need: true, ...SAMPLE_BRIEF },
       });
     };
-    expect(Object.keys(responseSchema(["a"], false, true).properties)).toEqual(["reason", "topic", "painting"]);
+    expect(Object.keys(responseSchema(["a"], { painting: true }).properties)).toEqual(["reason", "topic", "painting"]);
     const o = await decideShot({
       characterId: "tran-hung-dao",
       messages: [{ role: "user", text: "Ngài viết Hịch tướng sĩ khi nào?" }],

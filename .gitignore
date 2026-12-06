@@ -27,10 +27,10 @@ eval/ket-qua-loc.md
 # ket qua chay thu co loc cua bo kiem thu dao dien
 eval/dao-dien/ket-qua-loc.md
 
-# chi muc video va bo nho dem ket qua cat video (du lieu sinh ra, lay tu YouTube API, giu toi da 30 ngay)
+# du lieu sinh ra luc chay (tranh AI da ve, bo nho dem)
 data/
 
-# ket qua chay thu co loc cua bo kiem thu che do bat video
+# ket qua cu cua bo kiem thu video (da go o Phase 8), con o may thi khong dua vao repo
 eval/dao-dien/ket-qua-video-loc.md
 
 # ket qua chay thu co loc cua bo kiem thu tranh AI

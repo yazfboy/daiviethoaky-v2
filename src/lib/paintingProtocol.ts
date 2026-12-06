@@ -1,5 +1,5 @@
 import type { PaintingRef } from "@/lib/media/types";
-import { lacksDiacritics, syllables } from "@/lib/media/videoText";
+import { lacksDiacritics, syllables } from "@/lib/vietText";
 
 // Giao thức giữa trình duyệt và POST /api/painting (vẽ tranh cổ phong dự phòng, Phase 5), dùng chung hai phía.
 //
@@ -36,6 +36,9 @@ export interface PaintingResponse {
   painting: PaintingRef | null;
   reason: string;
 }
+
+/** Độ dài tối đa của câu hỏi gửi kèm đề bài (trước ở giao thức video, chuyển sang đây khi gỡ video ở Phase 8). */
+export const MAX_QUESTION_CHARS = 1000;
 
 /** Tranh hiện chậm nhất 30 giây kể từ lúc gửi câu hỏi (AC1). */
 export const PAINTING_DEADLINE_MS = 30_000;

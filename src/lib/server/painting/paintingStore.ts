@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import path from "node:path";
 import { isValidPaintingId } from "@/lib/media/painting";
 import type { PaintingRef } from "@/lib/media/types";
-import { syllables } from "@/lib/media/videoText";
+import { syllables } from "@/lib/vietText";
 import { normalizeSubjectKey, type PaintingBrief } from "@/lib/paintingProtocol";
 
 // LƯU TRỮ & BỘ NHỚ ĐỆM TRANH AI (Phase 5).

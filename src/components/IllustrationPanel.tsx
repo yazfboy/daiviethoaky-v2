@@ -1,22 +1,22 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { PulseStar } from "@/components/motion/DrumStar";
 import { Emblem } from "@/components/home/Emblem";
 import type { CharacterId } from "@/lib/characters";
 import { HOME_PANELS } from "@/lib/ui/homeCopy";
 import { MediaCredit, PaintingCredit } from "@/components/MediaCredit";
 import { MediaViewer, type ViewableMedia } from "@/components/MediaViewer";
-import { VideoCredit, VideoStage, VideoThumb, VideoUnavailable, type SegmentStatus } from "@/components/VideoIllustration";
 import { PAINTING_LABEL, paintingUrl } from "@/lib/media/painting";
 import type { ImageMedia, PaintingRef, VideoClip } from "@/lib/media/types";
-import { videoNatureLabel, watchUrl } from "@/lib/media/video";
+import { formatClock, videoNatureLabel, watchUrl } from "@/lib/media/video";
 import { imageSrcSet, imageUrl, natureLabel, PANEL_SIZES, PANEL_WIDTHS } from "@/lib/media/urls";
 
 /**
- * Vùng minh họa: ảnh tư liệu (Phase 3), đoạn video (Phase 4) hoặc tranh cổ phong do AI vẽ dự phòng (Phase 5).
- * Thứ tự ưu tiên hiển thị trong một lượt: video (khi công tắc bật và không lỗi) → ảnh tư liệu → tranh AI → trống.
+ * Vùng minh họa: ảnh tư liệu (Phase 3) hoặc tranh cổ phong do AI vẽ dự phòng (Phase 5).
+ * Thứ tự ưu tiên hiển thị trong một lượt: ảnh tư liệu → tranh AI → trống. Lượt cũ có video (Phase 4, gỡ ở Phase 8)
+ * hiện thêm thẻ link mở YouTube đúng mốc: không nhúng trình phát, không tải ảnh xem trước.
  * - Máy tính (>= md): cột bên phải, cao theo khung chat.
  * - Điện thoại: dải gọn phía trên lời thoại (không che lời thoại hay ô nhập), chạm để xem bản lớn.
  * Ảnh/tranh hỏng link thì ẩn hẳn (báo lên qua onBroken / onPaintingBroken), không để khung vỡ.
@@ -25,40 +25,29 @@ import { imageSrcSet, imageUrl, natureLabel, PANEL_SIZES, PANEL_WIDTHS } from "@
 export const IllustrationPanel = memo(function IllustrationPanel({
   image,
   painting = null,
-  video = null,
-  videoBroken = false,
-  mediaKey = "",
+  legacyVideo = null,
   seeking,
-  seekingVideo = false,
   seekingPainting = false,
   earlier,
   onBroken,
   onPaintingBroken,
-  onVideoBroken,
   character,
   limitNotice = null,
 }: {
-  /** Ảnh tư liệu đang hiện (null: chưa có). Khi có video thì đây là ảnh dự phòng của cùng lượt. */
+  /** Ảnh tư liệu đang hiện (null: chưa có). */
   image: ImageMedia | null;
-  /** Tranh AI vẽ dự phòng đang hiện (chỉ dùng khi không có ảnh tư liệu, hoặc chờ video). */
+  /** Tranh AI vẽ dự phòng đang hiện (chỉ dùng khi không có ảnh tư liệu). */
   painting?: PaintingRef | null;
-  /** Đoạn video đang hiện (chỉ khi công tắc video bật). */
-  video?: VideoClip | null;
-  /** Video này đã lỗi trong phiên (hiện phương án dự phòng). */
-  videoBroken?: boolean;
-  /** Định danh minh họa đang hiện (vd mã lượt đáp): đổi khóa thì trình phát bị gỡ. */
-  mediaKey?: string;
+  /** Đoạn video cũ của lượt đang hiện (lịch sử từ Phase 4): chỉ hiện thẻ link. */
+  legacyVideo?: VideoClip | null;
   /** Đạo diễn đang tìm tư liệu cho lượt mới. */
   seeking: boolean;
-  /** Đang tìm và cắt đoạn video cho lượt mới. */
-  seekingVideo?: boolean;
   /** Đang vẽ tranh AI dự phòng cho lượt mới. */
   seekingPainting?: boolean;
   /** Minh họa đang hiện thuộc một lượt hỏi trước, không phải lượt mới nhất. */
   earlier: boolean;
   onBroken: (id: string) => void;
   onPaintingBroken?: (id: string) => void;
-  onVideoBroken?: (videoId: string) => void;
   /** Nhân vật đang trò chuyện: dùng cho trạng thái đầu của khung minh họa. */
   character?: { id: CharacterId; name: string };
   /** Lời báo minh họa tạm nghỉ vì vượt giới hạn tần suất, kèm thời gian chờ (Phase 7). */
@@ -67,38 +56,6 @@ export const IllustrationPanel = memo(function IllustrationPanel({
   const [viewing, setViewing] = useState<ViewableMedia | null>(null);
   // Giảm chuyển động: minh họa đổi tức thì, không mở cuộn.
   const reduce = useReducedMotion();
-
-  // Trạng thái trình phát, gắn với đúng một minh họa (khóa). Khóa đổi thì coi như không phát nữa.
-  const videoKey = video && !videoBroken ? `${mediaKey}|${video.videoId}|${video.start}|${video.end}` : "";
-  const [play, setPlay] = useState<{ key: string; where: "desktop" | "mobile"; phase: "playing" | "ended" } | null>(null);
-  const active = play && play.key === videoKey ? play : null;
-  // Minh họa đổi (đổi lượt, tắt công tắc, đổi nhân vật): xóa hẳn trạng thái đang phát, để khi quay lại lượt cũ hay bật
-  // lại công tắc chỉ hiện ảnh xem trước và nút phát, không tự phát lại có tiếng.
-  useEffect(() => {
-    setPlay((p) => (p && p.key !== videoKey ? null : p));
-  }, [videoKey]);
-
-  // Đổi qua lại giữa bố cục điện thoại và máy tính (xoay máy, kéo cửa sổ) thì dừng video, tránh trình phát chạy ngầm.
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    const stop = () => setPlay(null);
-    mq.addEventListener("change", stop);
-    return () => mq.removeEventListener("change", stop);
-  }, []);
-
-  const startPlay = (where: "desktop" | "mobile") => setPlay({ key: videoKey, where, phase: "playing" });
-  const onStatus = (s: SegmentStatus) => {
-    if (!video) return;
-    if (s === "error") {
-      setPlay(null);
-      onVideoBroken?.(video.videoId);
-    } else {
-      setPlay((p) => (p && p.key === videoKey ? { ...p, phase: "ended" } : p));
-    }
-  };
-
-  const showVideo = !!video && !videoBroken;
-  const notice: ReactNode = video && videoBroken ? <VideoUnavailable clip={video} /> : null;
 
   const imgProps = image
     ? {
@@ -129,70 +86,20 @@ export const IllustrationPanel = memo(function IllustrationPanel({
     </p>
   );
   // Khóa của minh họa đang hiện: đổi khóa thì minh họa mới "mở cuộn" ra, minh họa cũ mờ đi.
-  const visualKey = showVideo && video ? `v|${videoKey}` : image ? `i|${image.id}` : painting ? `p|${painting.id}` : "empty";
-  const seekingText = seeking
-    ? "Đang tìm tư liệu"
-    : seekingPainting
-      ? "Đang vẽ tranh minh họa"
-      : seekingVideo
-        ? "Đang tìm đoạn video"
-        : "";
+  const visualKey = image
+    ? `i|${image.id}`
+    : painting
+      ? `p|${painting.id}`
+      : legacyVideo
+        ? `v|${legacyVideo.videoId}|${legacyVideo.start}`
+        : "empty";
+  const seekingText = seeking ? "Đang tìm tư liệu" : seekingPainting ? "Đang vẽ tranh minh họa" : "";
 
   const panelInfo = character ? HOME_PANELS[character.id] : null;
 
   // ───────────── Điện thoại ─────────────
-  let mobile: ReactNode;
-  if (showVideo && video) {
-    const playingHere = active?.where === "mobile" && active.phase === "playing";
-    mobile = (
-      <>
-        <div className="flex h-14 items-center gap-3 bg-paper-deep/50 px-4">
-          <VideoThumb clip={video} className="h-11 w-[78px] shrink-0 rounded border border-line" />
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 text-xs leading-tight font-semibold text-cinnabar">
-              {seekingText ? `${seekingText}…` : videoNatureLabel(video.nature)}
-            </span>
-            <span className="block truncate text-xs text-ink-soft">{video.caption}</span>
-          </span>
-          {!video.embeddable ? (
-            <a
-              href={watchUrl(video.videoId, video.start)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 shrink-0 items-center px-1 text-[13px] font-medium text-cinnabar underline underline-offset-2"
-            >
-              Xem trên YouTube
-            </a>
-          ) : playingHere || active?.where === "mobile" ? (
-            <button
-              type="button"
-              onClick={() => setPlay(null)}
-              className="inline-flex min-h-11 shrink-0 items-center px-1 text-[13px] font-medium text-cinnabar underline underline-offset-2"
-            >
-              Thu gọn
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => startPlay("mobile")}
-              className="inline-flex min-h-11 shrink-0 items-center px-1 text-[13px] font-medium text-cinnabar underline underline-offset-2"
-            >
-              Phát
-            </button>
-          )}
-        </div>
-        {active?.where === "mobile" && (
-          <div className="border-t border-line bg-scroll/60">
-            <div className="aspect-video max-h-[45dvh] w-full">
-              <VideoStage clip={video} playing={active.phase === "playing"} ended={active.phase === "ended"} onPlay={() => startPlay("mobile")} onStatus={onStatus} />
-            </div>
-            <VideoCredit clip={video} compact className="px-4 py-1.5" />
-          </div>
-        )}
-      </>
-    );
-  } else {
-    mobile = (
+  const mobile: ReactNode = (
+    <>
       <div className="flex min-h-14 items-center gap-3 bg-paper-deep/50 px-4 py-1.5">
         {image && imgProps ? (
           <button
@@ -205,7 +112,7 @@ export const IllustrationPanel = memo(function IllustrationPanel({
             <span className="min-w-0 flex-1">
               {/* Nhãn loại ảnh được xuống 2 dòng để không bị cắt mất ý "không phải chân dung thật". */}
               <span className="line-clamp-2 text-xs leading-tight font-semibold text-cinnabar">
-                {seekingText ? `${seekingText}…` : notice ? "Video không phát được, hiện ảnh tư liệu" : natureLabel(image)}
+                {seekingText ? `${seekingText}…` : natureLabel(image)}
               </span>
               <span className="block truncate text-xs text-ink-soft">{image.caption}</span>
             </span>
@@ -227,39 +134,34 @@ export const IllustrationPanel = memo(function IllustrationPanel({
             </span>
             <span className="shrink-0 text-[13px] font-medium text-cinnabar underline underline-offset-2">Xem</span>
           </button>
-        ) : notice ? (
-          <div className="min-w-0 flex-1">{notice}</div>
+        ) : legacyVideo ? (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs leading-tight font-semibold text-cinnabar">
+                {seekingText ? `${seekingText}…` : videoNatureLabel(legacyVideo.nature)}
+              </span>
+              <span className="block truncate text-xs text-ink-soft">{legacyVideo.title || legacyVideo.caption}</span>
+            </span>
+            <YouTubeLink clip={legacyVideo} short />
+          </>
         ) : seekingText ? (
           seekingLine(seekingText)
         ) : (
-          <p className="text-[13px] text-ink-faint">Có ảnh hay video hợp câu chuyện thì sẽ hiện ở dải này.</p>
+          <p className="text-[13px] text-ink-faint">Có tư liệu hợp câu chuyện thì sẽ hiện ở dải này.</p>
         )}
       </div>
-    );
-  }
+      {legacyVideo && (image || painting) && (
+        <div className="flex items-center gap-2 border-t border-line/70 bg-paper-deep/50 px-4">
+          <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">Đoạn video cũ: {legacyVideo.title || legacyVideo.caption}</span>
+          <YouTubeLink clip={legacyVideo} short />
+        </div>
+      )}
+    </>
+  );
 
   // ───────────── Máy tính ─────────────
   let desktop: ReactNode;
-  if (showVideo && video) {
-    desktop = (
-      <>
-        <div className="aspect-video min-h-[200px] w-full shrink-0">
-          <VideoStage
-            clip={video}
-            playing={active?.where === "desktop" && active.phase === "playing"}
-            ended={active?.where === "desktop" && active.phase === "ended"}
-            onPlay={() => startPlay("desktop")}
-            onStatus={onStatus}
-          />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-4 py-3">
-          {seekingText && <div className="mb-2">{seekingLine(seekingText)}</div>}
-          {earlier && !seekingText && <p className="mb-1 text-xs text-ink-faint italic">Video này đi kèm một câu hỏi trước</p>}
-          <VideoCredit clip={video} />
-        </div>
-      </>
-    );
-  } else if (image && imgProps) {
+  if (image && imgProps) {
     desktop = (
       <>
         <button
@@ -275,9 +177,9 @@ export const IllustrationPanel = memo(function IllustrationPanel({
         </button>
         <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-line px-4 py-3">
           {seekingText && <div className="mb-2">{seekingLine(seekingText)}</div>}
-          {notice && <div className="mb-2">{notice}</div>}
           {earlier && !seekingText && <p className="mb-1 text-xs text-ink-faint italic">Ảnh này đi kèm một câu hỏi trước</p>}
           <MediaCredit image={image} />
+          {legacyVideo && <LegacyVideoNote clip={legacyVideo} />}
         </div>
       </>
     );
@@ -297,11 +199,28 @@ export const IllustrationPanel = memo(function IllustrationPanel({
         </button>
         <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-line px-4 py-3">
           {seekingText && <div className="mb-2">{seekingLine(seekingText)}</div>}
-          {notice && <div className="mb-2">{notice}</div>}
           {earlier && !seekingText && <p className="mb-1 text-xs text-ink-faint italic">Tranh này đi kèm một câu hỏi trước</p>}
           <PaintingCredit painting={painting} />
+          {legacyVideo && <LegacyVideoNote clip={legacyVideo} />}
         </div>
       </>
+    );
+  } else if (legacyVideo) {
+    desktop = (
+      <div className="flex flex-1 flex-col justify-center px-6 py-6">
+        {seekingText && <div className="mb-3">{seekingLine(seekingText)}</div>}
+        {earlier && !seekingText && <p className="mb-2 text-xs text-ink-faint italic">Video này đi kèm một câu hỏi trước</p>}
+        <p className="text-xs font-semibold text-cinnabar">{videoNatureLabel(legacyVideo.nature)}</p>
+        <p className="font-display mt-2 text-lg leading-snug text-ink">{legacyVideo.title || legacyVideo.caption}</p>
+        {legacyVideo.title && <p className="mt-2 text-sm leading-relaxed text-ink-soft">{legacyVideo.caption}</p>}
+        <p className="mt-3 text-[13px] leading-relaxed text-ink-faint">
+          Kênh {legacyVideo.channel}, đoạn {formatClock(legacyVideo.start)} đến {formatClock(legacyVideo.end)}. Trang không
+          còn phát video, đoạn này xem được trên YouTube.
+        </p>
+        <div className="mt-2">
+          <YouTubeLink clip={legacyVideo} />
+        </div>
+      </div>
     );
   } else {
     desktop = (
@@ -312,14 +231,12 @@ export const IllustrationPanel = memo(function IllustrationPanel({
             {panelInfo.event}, {panelInfo.year}
           </p>
         )}
-        {notice ? (
-          <div className="mt-3">{notice}</div>
-        ) : seekingText ? (
+        {seekingText ? (
           <div className="mt-3">{seekingLine(seekingText)}</div>
         ) : (
           <p className="mt-2 text-sm leading-relaxed text-ink-faint">
-            Khi {character?.name ?? "nhân vật"} kể tới một trận đánh, một di tích hay một áng văn có tư liệu, ảnh hoặc
-            video sẽ hiện ở khung này.
+            Khi {character?.name ?? "nhân vật"} kể tới một trận đánh, một di tích hay một áng văn có tư liệu, sa bàn hoặc
+            ảnh sẽ hiện ở khung này.
           </p>
         )}
       </div>
@@ -371,3 +288,27 @@ export const IllustrationPanel = memo(function IllustrationPanel({
     </aside>
   );
 });
+
+/** Link mở đoạn video cũ trên YouTube đúng mốc, trong thẻ mới. Vùng bấm cao 44px. */
+function YouTubeLink({ clip, short = false }: { clip: VideoClip; short?: boolean }) {
+  return (
+    <a
+      href={watchUrl(clip.videoId, clip.start)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 shrink-0 items-center text-[13px] font-medium text-cinnabar underline underline-offset-2 hover:decoration-2"
+    >
+      {short ? "Mở YouTube" : `Mở trên YouTube từ ${formatClock(clip.start)}`}
+      <span className="sr-only">{short ? ` từ ${formatClock(clip.start)}` : ""} (mở thẻ mới)</span>
+    </a>
+  );
+}
+
+/** Dòng nhắc lượt này còn đoạn video cũ, đặt dưới phần ghi nguồn của ảnh hoặc tranh. */
+function LegacyVideoNote({ clip }: { clip: VideoClip }) {
+  return (
+    <p className="mt-2 border-t border-line/70 pt-2 text-[13px] leading-relaxed text-ink-faint">
+      Lượt này còn đoạn video cũ: {clip.title || clip.caption}, kênh {clip.channel}. <YouTubeLink clip={clip} />
+    </p>
+  );
+}
