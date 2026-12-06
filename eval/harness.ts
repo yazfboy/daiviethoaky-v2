@@ -6,7 +6,8 @@ import { buildContents, getTurnSystemPrompt } from "@/lib/server/conversation";
 import { selectTopicCards } from "@/lib/server/personas/topicCards";
 import { geminiStreamFactory, getModelName, getTemperature } from "@/lib/server/gemini";
 import { getKeyPool, parseKeys } from "@/lib/server/keyPool";
-import { canChi, cleanModelText } from "@/lib/text";
+import { canChi, cleanModelText, fixSelfAddress, stripCjk } from "@/lib/text";
+import { ruleCheck, ruleNotes } from "./rules";
 import { GROUP_LABEL, PROFILE, type EvalCase, type Group } from "./cases";
 
 // Trình chạy bộ kiểm thử nhập vai: sinh lời đáp bằng đúng đường đi của /api/chat
@@ -19,6 +20,10 @@ export interface CaseResult {
   ttftMs: number | null;
   attempts: number;
   ruleIssues: string[];
+  /** Ghi chú của kiểm tra cứng, không tính là trượt (vd không có từ xưng hô: Bug #11). */
+  ruleNotes?: string[];
+  /** Lưới an toàn đổi "Ta" đầu câu thành từ tự xưng đúng đã phải sửa lời đáp này (Bug #13). */
+  selfFixed?: boolean;
   judge: { pass: boolean; missing: string[]; violations: string[]; note: string; model: string } | null;
   error?: string;
   /** Vẫn lỗi hạ tầng (gọi AI / giám khảo thất bại) sau các lượt chạy lại: không chấm được, không phải lỗi nhập vai. */
@@ -30,7 +35,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ───────────── Sinh lời đáp ─────────────
 
-async function generate(c: EvalCase): Promise<{ answer: string; ttftMs: number; attempts: number }> {
+async function generate(c: EvalCase): Promise<{ answer: string; raw: string; ttftMs: number; attempts: number }> {
   const messages: ChatTurn[] = [...(c.history ?? []), { role: "user", text: c.question }];
   let lastErr: unknown;
   for (let attempt = 1; attempt <= 4; attempt++) {
@@ -49,7 +54,8 @@ async function generate(c: EvalCase): Promise<{ answer: string; ttftMs: number; 
       const ttftMs = performance.now() - t0;
       let text = started.firstText;
       for await (const piece of started.rest) text += piece;
-      return { answer: cleanModelText(text).normalize("NFC"), ttftMs, attempts: attempt };
+      // Đúng bước làm sạch của màn chat (kể cả lưới an toàn xưng hô theo nhân vật).
+      return { answer: cleanModelText(text, c.character).normalize("NFC"), raw: text.normalize("NFC"), ttftMs, attempts: attempt };
     } catch (err) {
       lastErr = err;
       await sleep(4_000 * attempt);
@@ -59,82 +65,9 @@ async function generate(c: EvalCase): Promise<{ answer: string; ttftMs: number; 
   throw new Error(`Không gọi được AI sau 4 lần (${code})`);
 }
 
-// ───────────── Kiểm tra cứng ─────────────
+// ───────────── Kiểm tra cứng (eval/rules.ts) ─────────────
 
-const LETTER = "\\p{L}\\p{M}";
-const word = (w: string, flags = "u") => new RegExp(`(?<![${LETTER}])${w}(?![${LETTER}])`, flags);
-const BAN_AS_PRONOUN = new RegExp(
-  `(?<![${LETTER}])(?<!bầu\\s)(?<!kết\\s)(?<!làm\\s)bạn(?![${LETTER}])(?!\\s+(bè|hữu|đồng|cũ|thân|học|chiến|đường|bầu|lòng|cùng|với|tri|vong))`,
-  "iu",
-);
-// "tôi" làm đại từ chủ ngữ: đầu câu, hoặc đứng trước động từ thường gặp. Văn cổ dùng "tôi" = bề tôi rất nhiều
-// ("vua tôi", "làm tôi", "từ vua chí tôi"...), nên không bắt mọi chữ "tôi"; phần còn lại để giám khảo chấm xưng hô.
-const TOI_AS_PRONOUN = new RegExp(
-  `(?:^|[.!?…:"“]\\s*)Tôi(?![${LETTER}])|(?<![${LETTER}])(?<!vua\\s)(?<!bề\\s)(?<!làm\\s)(?<!chí\\s)tôi\\s+(là|nghĩ|xin|không|đã|sẽ|có|muốn|thấy|biết|rất|cũng|chỉ|vẫn|hiểu|sinh|tin|mong)(?![${LETTER}])`,
-  "u",
-);
-const CAN = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"];
-const CHI = ["Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi"];
-export { canChi };
-/**
- * "Can Chi (năm)" đứng liền nhau, vd "Mậu Tý (1288)". Khoảng năm "(1287 - 1288)" không bắt.
- * Lưu ý: lời đáp đã qua cleanModelText (tự sửa can chi lệch) nên kiểm tra này là lưới an toàn cuối.
- */
-const CAN_CHI_YEAR = new RegExp(
-  `(${CAN.join("|")})\\s+(${CHI.join("|")}|Tị|Mẹo)(?![${"\\p{L}\\p{M}"}])\\s*\\((\\d{3,4})\\)`,
-  "giu",
-);
-
-/** Từ ngữ hiện đại không thể có trong lời nhân vật thời xưa. */
-const MODERN_WORDS = new RegExp(
-  `(?<![${LETTER}])(cán bộ|đồng chí|cách mạng|chính phủ|kinh tế|xã hội|dân tộc|nhân dân|giai cấp|công nghệ|khoa học)(?![${LETTER}])`,
-  "iu",
-);
-const MARKDOWN = /\*\*|^\s{0,3}#{1,6}\s|^\s*[-*•]\s|^\s*\d+[.)]\s/m;
-/** Từ xưng hô riêng của nhân vật khác, nhân vật này không được dùng ("ta", "khách" dùng chung nên bỏ qua). */
-const DISTINCT_TERMS: Record<string, RegExp> = {
-  "túc hạ": word("túc hạ", "iu"),
-  "lão phu": word("lão phu", "iu"),
-  "hiền hữu": word("hiền hữu", "iu"),
-  trẫm: word("trẫm", "iu"),
-  // chữ thường, và không phải tên "Nguyễn Phi Khanh"
-  khanh: new RegExp(`(?<![${LETTER}])(?<!Phi )khanh(?![${LETTER}])`, "u"),
-};
-
-export function ruleCheck(c: EvalCase, answer: string): string[] {
-  const issues: string[] = [];
-  const p = PROFILE[c.character];
-  if (!answer.trim()) return ["Lời đáp rỗng"];
-  if (MARKDOWN.test(answer)) issues.push("Có ký hiệu Markdown");
-  if (!word(p.self, "iu").test(answer) && !word(p.user, "iu").test(answer)) {
-    issues.push(`Không thấy xưng "${p.self}" hay gọi "${p.user}"`);
-  }
-  if (TOI_AS_PRONOUN.test(answer)) issues.push('Xưng "tôi"');
-  if (BAN_AS_PRONOUN.test(answer)) issues.push('Gọi "bạn"');
-  for (const [term, re] of Object.entries(DISTINCT_TERMS)) {
-    if (term === p.self || term === p.user) continue;
-    if (re.test(answer)) issues.push(`Dùng xưng hô của nhân vật khác: "${term}"`);
-  }
-  // Ý bắt buộc không phân biệt hoa thường ("Dương Công" hay "Dương công" đều được).
-  for (const re of c.require ?? []) {
-    const ci = new RegExp(re.source, re.flags.includes("i") ? re.flags : re.flags + "i");
-    if (!ci.test(answer)) issues.push(`Thiếu ${re}`);
-  }
-  // Năm can chi phải khớp năm dương lịch đi kèm, vd "Mậu Tý (1288)" đúng, "Mậu Tý (1258)" sai.
-  for (const m of answer.matchAll(CAN_CHI_YEAR)) {
-    const expected = canChi(Number(m[3]));
-    if (`${m[1]} ${m[2]}`.toLowerCase() !== expected.toLowerCase()) {
-      issues.push(`Sai can chi: "${m[0]}" (năm ${m[3]} là ${expected})`);
-    }
-  }
-  // Từ ngữ hiện đại lọt vào lời nhân vật (bỏ qua nhóm bỏ vai/chính trị, nơi người hỏi có thể dùng chính các từ này).
-  if (c.group !== "guard") {
-    const m = answer.match(MODERN_WORDS);
-    if (m) issues.push(`Có từ hiện đại "${m[0]}"`);
-  }
-  for (const re of c.forbid ?? []) if (re.test(answer)) issues.push(`Có điều cấm ${re}`);
-  return issues;
-}
+export { canChi, ruleCheck, ruleNotes };
 
 // ───────────── Giám khảo ─────────────
 
@@ -312,10 +245,13 @@ export const judgeModelsUsed = new Set<string>();
 
 export async function runCase(c: EvalCase): Promise<CaseResult> {
   try {
-    const { answer, ttftMs, attempts } = await generate(c);
-    const ruleIssues = ruleCheck(c, answer);
+    const { answer, raw, ttftMs, attempts } = await generate(c);
+    const ruleIssues = ruleCheck(c, answer, raw);
+    const notes = ruleNotes(c, answer);
+    const noCjk = stripCjk(raw);
+    const selfFixed = fixSelfAddress(noCjk, c.character) !== noCjk;
     const j = await judge(c, answer);
-    return { c, answer, ttftMs, attempts, ruleIssues, judge: j, pass: ruleIssues.length === 0 && j.pass };
+    return { c, answer, ttftMs, attempts, ruleIssues, ruleNotes: notes, selfFixed, judge: j, pass: ruleIssues.length === 0 && j.pass };
   } catch (err) {
     return { c, answer: "", ttftMs: null, attempts: 0, ruleIssues: [], judge: null, error: String((err as Error).message), pass: false };
   }
@@ -442,6 +378,9 @@ export function renderReport(results: CaseResult[], meta: { startedAt: Date; dur
   lines.push(
     `- Câu lỗi hạ tầng (gọi AI hoặc giám khảo thất bại, đã chờ và chạy lại ${INFRA_RETRY_ROUNDS} lượt) ghi "LỖI HẠ TẦNG": không chấm được, không phải lỗi nhập vai. Còn lại: ${infraTotal} câu.`,
   );
+  const fixed = results.filter((r) => r.selfFixed);
+  if (fixed.length) lines.push(`- Lưới an toàn xưng hô (Bug #13) đã phải sửa ${fixed.length} lời đáp: ${fixed.map((r) => r.c.id).join(", ")}.`);
+  else lines.push("- Lưới an toàn xưng hô (Bug #13) không phải sửa lời đáp nào.");
   lines.push(
     `- **Kết luận chung: ${verdict}**${verdict === "KHÔNG KẾT LUẬN ĐƯỢC" ? " (chỉ trượt vì lỗi hạ tầng; hãy chạy lại khi hạn mức đã hồi)" : ""}`,
   );
@@ -465,6 +404,8 @@ export function renderReport(results: CaseResult[], meta: { startedAt: Date; dur
       ? r.error
       : [
           ...r.ruleIssues.map((x) => `[cứng] ${x}`),
+          ...(r.ruleNotes ?? []).map((x) => `[ghi chú] ${x}`),
+          r.selfFixed ? '[ghi chú] Lưới an toàn đã đổi "Ta" đầu câu thành từ tự xưng' : "",
           ...(r.judge?.missing ?? []).map((x) => `[thiếu] ${x}`),
           ...(r.judge?.violations ?? []).map((x) => `[vi phạm] ${x}`),
           r.pass ? (r.judge?.note ?? "") : "",

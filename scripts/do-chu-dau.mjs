@@ -45,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function timeChat(q, onFirstDelta, baseUrl = BASE) {
   const body = JSON.stringify({ characterId: q.characterId, messages: [{ role: "user", text: q.text }] });
   const t0 = performance.now();
-  const res = await fetch(`${baseUrl}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  const res = await fetch(`${baseUrl}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: "dvhk_18=1" }, body });
   if (!res.ok || !res.body) return { ttft: null, total: null, error: `HTTP ${res.status}` };
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -78,7 +78,7 @@ async function timeDirector(q, video = false, baseUrl = BASE) {
   try {
     const res = await fetch(`${baseUrl}/api/director`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: "dvhk_18=1" },
       body: JSON.stringify({ characterId: q.characterId, messages: [{ role: "user", text: q.text }], shown: [], ...(video ? { video: true } : {}) }),
     });
     const data = await res.json();
@@ -97,7 +97,7 @@ async function timePainting(q, brief, baseUrl = BASE) {
   try {
     const res = await fetch(`${baseUrl}/api/painting`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: "dvhk_18=1" },
       body: JSON.stringify({ characterId: q.characterId, question: q.text, brief, sig: brief.sig }),
     });
     const data = await res.json();
@@ -112,7 +112,7 @@ async function timeVideo(q, brief) {
   try {
     const res = await fetch(`${BASE}/api/video`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: "dvhk_18=1" },
       body: JSON.stringify({ characterId: q.characterId, question: q.text, brief, sig: brief.sig }),
     });
     const data = await res.json();

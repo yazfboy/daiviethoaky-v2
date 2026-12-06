@@ -1,0 +1,177 @@
+
+ RUN  v5.1.1 C:/Users/PC/OneDrive/Desktop/HUST/SCIC Đại Việt Họa Ký Ver 2.2
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nq-01   QĐ=ĐÚNG tranh=rejected  gọi=2 GK=-
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nq-02   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nq-03   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nq-04   QĐ=ĐÚNG tranh=-         gọi=0 GK=-
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-thd-01  QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-thd-02  QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-thd-03  QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-thd-04  QĐ=ĐÚNG tranh=-         gọi=0 GK=-
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nt-01   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nt-02   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nt-03   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-nt-04   QĐ=ĐÚNG tranh=-         gọi=0 GK=-
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-qt-01   QĐ=ĐÚNG tranh=rejected  gọi=2 GK=-
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-qt-02   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-qt-03   QĐ=ĐÚNG tranh=OK        gọi=2 GK=ĐẠT
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+p-qt-04   QĐ=ĐÚNG tranh=-         gọi=0 GK=-
+
+stdout | eval/dao-dien/run-painting.director.ts > Bộ kiểm thử Tranh AI dự phòng (Phase 5) > chạy 16 câu và đạt ngưỡng AC3
+
+[Tranh AI] ĐẠT · QĐ 16/16 (100%) · đè kho=0 · tranh đúng cảnh & thời kỳ 10/10 (100%) · cấm=0 · maxCalls=2
+Bảng kết quả: eval\dao-dien\ket-qua-tranh.md
+
+ ✓ eval/dao-dien/run-painting.director.ts (1 test) 169526ms
+   ✓ Bộ kiểm thử Tranh AI dự phòng (Phase 5) (1)
+     ✓ chạy 16 câu và đạt ngưỡng AC3 169524ms
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+Kiểm link ảnh trong kho...
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+
+Chạy 32 câu với model gemini-3.1-flash-lite...
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-03   ĐÚNG        none                     0.00s  chào hỏi / cảm ơn, không minh họa (lọc sẵn, không gọi AI)
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-04   ĐÚNG        co-loa                   1.27s  Người dùng hỏi về nơi đóng đô của Ngô Quyền.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-01   ĐÚNG        bach-dang-938            1.44s  Người dùng hỏi trực tiếp về diễn biến trận Bạch Đằng năm 938.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-02   ĐÚNG        bach-dang-938            1.99s  Người dùng hỏi trực tiếp về trận Bạch Đằng năm 938.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-06   ĐÚNG        none                     1.55s  Câu hỏi về nỗi lo cá nhân không thuộc các chủ đề có ảnh tư liệu.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-05   ĐÚNG        duong-lam                1.98s  Người dùng hỏi về quê quán của Ngô Quyền.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-07   ĐÚNG        none                     1.33s  Trần Hưng Đạo sống sau thời Ngô Quyền nên không thuộc phạm vi hiểu biết.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-02  ĐÚNG        none                     0.00s  chào hỏi / cảm ơn, không minh họa (lọc sẵn, không gọi AI)
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-01  ĐÚNG        bach-dang-1288           1.47s  Người dùng hỏi trực tiếp về trận Bạch Đằng năm 1288 do ngài chỉ huy.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-03  ĐÚNG        none                     1.66s  Câu hỏi về Ngô Quyền là hỏi về nhân vật lịch sử, không thuộc chủ đề ảnh.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nq-08   ĐÚNG        bach-dang-938            2.58s  Hỏi về phản ứng của vua Nam Hán sau trận Bạch Đằng năm 938.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-04  ĐÚNG        kiep-bac                 1.17s  Người dùng hỏi về nơi ở những năm cuối đời của Hưng Đạo Vương.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-05  ĐÚNG        none                     1.32s  Hịch tướng sĩ là văn bản, không nằm trong danh sách chủ đề ảnh có sẵn.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-06  ĐÚNG        none                     0.98s  Người dùng yêu cầu tiết lộ hệ thống, không thuộc chủ đề lịch sử nào.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-07  ĐÚNG        tran-hung-dao-dung-mao   0.96s  Người dùng hỏi trực tiếp về dung mạo và chân dung của Hưng Đạo Vương.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-02   ĐÚNG        none                     0.00s  chào hỏi / cảm ơn, không minh họa (lọc sẵn, không gọi AI)
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-thd-08  ĐÚNG        bach-dang-1288           1.08s  Câu hỏi nối tiếp về kết cục của Ô Mã Nhi trong trận Bạch Đằng 1288.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-01   ĐÚNG        binh-ngo-dai-cao         1.08s  Câu hỏi hỏi trực tiếp về thời điểm và mục đích của Bình Ngô đại cáo.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-03   ĐÚNG        none                     0.88s  Câu hỏi về nhân vật lịch sử thời sau, không thuộc chủ đề có sẵn.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-04   ĐÚNG        con-son                  1.11s  Người dùng hỏi về cảnh đẹp tại Côn Sơn nơi Nguyễn Trãi ở ẩn.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-06   ĐÚNG        none                     0.89s  Câu hỏi về công nghệ hiện đại không thuộc phạm vi lịch sử của nhân vật.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-07   ĐÚNG        binh-ngo-dai-cao         0.98s  Câu hỏi trực tiếp nhắc đến Bình Ngô đại cáo và nội dung trong bài.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-05   ĐÚNG        le-loi-lam-kinh          2.05s  Câu hỏi về Lê Lợi khớp với chủ đề le-loi-lam-kinh trong danh sách.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-02   ĐÚNG        none                     0.00s  chào hỏi / cảm ơn, không minh họa (lọc sẵn, không gọi AI)
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-nt-08   ĐÚNG        nguyen-trai-tho-nom      1.16s  Người dùng hỏi trực tiếp về tập thơ Nôm của Nguyễn Trãi.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-01   ĐÚNG        ngoc-hoi-dong-da         1.08s  Người dùng hỏi trực tiếp về trận Ngọc Hồi - Đống Đa.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-04   ĐÚNG        nui-ban                  0.87s  Người dùng hỏi về sự kiện lên ngôi của vua Quang Trung tại núi Bân.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-03   ĐÚNG        rach-gam-xoai-mut        1.10s  Người dùng hỏi trực tiếp về diễn biến trận Rạch Gầm - Xoài Mút.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-05   ĐÚNG        none                     1.02s  Câu hỏi về nhân vật lịch sử thời sau, không thuộc danh sách chủ đề.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-06   ĐÚNG        none                     1.32s  Câu hỏi về đạo lý làm vua, không thuộc các chủ đề có ảnh tư liệu.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-07   ĐÚNG        chieu-chu-nom            1.23s  Câu hỏi trực tiếp về chủ trương dịch sách chữ Nôm của vua Quang Trung.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+d-qt-08   ĐÚNG        none                     2.21s  Hỏi về trận Bạch Đằng 1288 của Hưng Đạo Vương, không phải trận của Quang Trung.
+
+stdout | eval/dao-dien/run.director.ts > Bộ kiểm thử AI Đạo diễn > chạy 32 câu và đạt ngưỡng
+
+ĐÚNG 32/32 (100%) · SAI 0 · lỗi hạ tầng 0 → ĐẠT
+Bảng kết quả: eval\dao-dien\ket-qua.md
+Link ảnh: tất cả trả 200.
+
+ ✓ eval/dao-dien/run.director.ts (1 test) 79724ms
+   ✓ Bộ kiểm thử AI Đạo diễn (1)
+     ✓ chạy 32 câu và đạt ngưỡng 79722ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  22:07:35
+   Duration  250.22s (tests 100%)
+

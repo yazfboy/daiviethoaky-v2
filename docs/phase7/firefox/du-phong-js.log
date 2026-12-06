@@ -1,0 +1,22 @@
+Firefox 161.0.1
+GIẢ LẬP trình duyệt không hỗ trợ field-sizing
+
+== khung 1280x800 · field-sizing: false
+trống                              {"h":44,"scrollH":42,"clientH":42,"overflowY":"visible","len":0,"top":0,"caret":0,"lines":1}
+1 dòng ngắn                        {"h":44,"scrollH":42,"clientH":42,"overflowY":"visible","len":14,"top":0,"caret":14,"lines":1}
+chữ dài tự xuống dòng              {"h":66,"scrollH":64,"clientH":64,"overflowY":"visible","len":105,"top":0,"caret":105,"lines":1}
+thêm 2 dòng bằng Shift+Enter       {"h":110,"scrollH":108,"clientH":108,"overflowY":"visible","len":130,"top":0,"caret":130,"lines":3}
+nhiều dòng (vượt mức trần)         {"h":144,"scrollH":262,"clientH":142,"overflowY":"visible","len":160,"top":89,"caret":160,"lines":10}
+tự cuộn sau 0,5 giây (không cuộn tay): 111 / tối đa 120
+gõ thêm 1 chữ: 111
+xóa hết                            {"h":44,"scrollH":42,"clientH":42,"overflowY":"visible","len":0,"top":0,"caret":0,"lines":1}
+
+== khung 375x812 · field-sizing: false
+trống                              {"h":44,"scrollH":42,"clientH":42,"overflowY":"visible","len":0,"top":0,"caret":0,"lines":1}
+1 dòng ngắn                        {"h":44,"scrollH":42,"clientH":42,"overflowY":"visible","len":14,"top":0,"caret":14,"lines":1}
+chữ dài tự xuống dòng              {"h":110,"scrollH":108,"clientH":108,"overflowY":"visible","len":105,"top":0,"caret":105,"lines":1}
+thêm 2 dòng bằng Shift+Enter       {"h":144,"scrollH":152,"clientH":142,"overflowY":"visible","len":130,"top":1,"caret":130,"lines":3}
+nhiều dòng (vượt mức trần)         {"h":144,"scrollH":306,"clientH":142,"overflowY":"visible","len":160,"top":155,"caret":160,"lines":10}
+tự cuộn sau 0,5 giây (không cuộn tay): 155 / tối đa 164
+gõ thêm 1 chữ: 155
+xóa hết                            {"h":44,"scrollH":42,"clientH":42,"overflowY":"visible","len":0,"top":0,"caret":0,"lines":1}

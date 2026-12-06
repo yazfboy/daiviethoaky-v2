@@ -3,6 +3,7 @@ import { ChatStreamError, startChatStream } from "@/lib/server/chatStream";
 import { buildContents, getTurnSystemPrompt, validateChatBody } from "@/lib/server/conversation";
 import { geminiStreamFactory, getModelName } from "@/lib/server/gemini";
 import { getKeyPool } from "@/lib/server/keyPool";
+import { consentRequired, hasConsent, rateLimit } from "@/lib/server/requestGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,8 @@ function errorResponse(code: ChatErrorCode): Response {
 const log = (msg: string) => console.log(`[api/chat] ${msg}`);
 
 export async function POST(req: Request): Promise<Response> {
+  // Phase 7: chưa xác nhận 18+ thì không chat; vượt giới hạn tần suất thì 429 kèm thời gian chờ.
+  if (!hasConsent(req)) return consentRequired();
   let body: unknown;
   try {
     body = await req.json();
@@ -36,6 +39,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const v = validateChatBody(body);
   if (!v.ok) return errorResponse(v.code);
+  const limited = rateLimit(req, "chat");
+  if (limited) return limited;
 
   let started;
   try {

@@ -1,3 +1,4 @@
+import { noteFailure } from "@/lib/client/apiStatus";
 import { sanitizePaintingRef } from "@/lib/media/painting";
 import type { PaintingRef } from "@/lib/media/types";
 import type { PaintingResponse, SignedPaintingBrief } from "@/lib/paintingProtocol";
@@ -31,7 +32,10 @@ export async function requestPainting(opts: {
       }),
       signal: ac.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await noteFailure(res, "painting");
+      return null;
+    }
     const data = (await res.json()) as Partial<PaintingResponse>;
     return sanitizePaintingRef(data?.painting);
   } catch {

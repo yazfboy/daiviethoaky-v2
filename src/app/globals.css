@@ -603,6 +603,35 @@ html[data-intro="play"] .panel-enter {
   field-sizing: content;
 }
 
+/* Tờ thiếp xác nhận 18+ và thông báo dữ liệu (Phase 7): phủ màu mực đặc, không kính mờ. */
+.consent-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(21, 16, 12, 0.74);
+}
+.consent-sheet {
+  animation: consent-in 0.32s ease-out both;
+}
+@keyframes consent-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+/* Bản dựng sẵn trên server: đã xác nhận (script đầu trang đặt data-consent="1") thì ẩn ngay, không chớp. */
+html[data-consent="1"] .consent-gate-ssr {
+  display: none;
+}
+
+/* Dòng báo trạng thái trên ô nhập (mất mạng, máy chủ đang khởi động lại, chờ hết giới hạn). */
+.status-line {
+  border-left: 3px solid var(--color-gold);
+}
+
 }
 
 /* ------------------------------------------------------------------ */
@@ -621,6 +650,7 @@ html[data-intro="play"] .panel-enter {
   .stamp-in,
   .intro-title::after,
   .caret::after,
+  .consent-sheet,
   .fade-in {
     animation: none !important;
   }

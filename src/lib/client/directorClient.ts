@@ -1,4 +1,5 @@
 import type { ChatTurn } from "@/lib/chatProtocol";
+import { noteFailure } from "@/lib/client/apiStatus";
 import type { DirectorResponse, Shot } from "@/lib/directorProtocol";
 import { getImage } from "@/lib/media/catalog";
 import { sanitizePaintingBrief, type SignedPaintingBrief } from "@/lib/paintingProtocol";
@@ -43,7 +44,10 @@ export async function requestShot(opts: {
       }),
       signal: ac.signal,
     });
-    if (!res.ok) return { shot: NONE, video: null, painting: null };
+    if (!res.ok) {
+      await noteFailure(res, "director");
+      return { shot: NONE, video: null, painting: null };
+    }
     const data = (await res.json()) as Partial<DirectorResponse>;
     const shot = data?.shot;
     const brief = opts.video ? sanitizeBrief(data?.video) : null;

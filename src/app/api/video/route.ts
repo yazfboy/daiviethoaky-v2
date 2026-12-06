@@ -2,6 +2,7 @@ import { getCharacter } from "@/lib/characters";
 import { MAX_QUESTION_CHARS, sanitizeBrief, searchTimeoutMs, type VideoResponse } from "@/lib/videoProtocol";
 import { verifyBrief } from "@/lib/server/video/briefSign";
 import { findVideoClip, formatVideoLog } from "@/lib/server/video/pipeline";
+import { consentRequired, hasConsent, rateLimit } from "@/lib/server/requestGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 // Chạy độc lập với /api/chat và /api/director. Không tìm được hoặc lỗi thì vẫn 200 với clip null.
 
 export async function POST(req: Request): Promise<Response> {
+  if (!hasConsent(req)) return consentRequired();
   let body: unknown;
   try {
     body = await req.json();
@@ -26,6 +28,8 @@ export async function POST(req: Request): Promise<Response> {
   // Chỉ nhận đề bài do chính đạo diễn viết (chữ ký trả về từ /api/director).
   const sig = b.sig ?? (b.brief as { sig?: unknown } | null)?.sig;
   if (!verifyBrief(character.id, question, brief, sig)) return Response.json({ error: { code: "BAD_SIGNATURE" } }, { status: 400 });
+  const limited = rateLimit(req, "video");
+  if (limited) return limited;
 
   // Tìm trong phần thời gian còn lại tới hạn 50 giây của lượt (trình duyệt gửi kèm), tối đa 45 giây.
   const outcome = await findVideoClip({

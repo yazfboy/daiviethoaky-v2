@@ -1,9 +1,14 @@
 import type { ChatErrorCode, ChatTurn, StreamEvent } from "@/lib/chatProtocol";
+import { retryAfterOf } from "@/lib/client/apiStatus";
 
 // Gọi POST /api/chat và đọc luồng NDJSON, gọi onDelta cho mỗi đoạn chữ mới.
 
 export class ClientChatError extends Error {
-  constructor(public readonly code: ChatErrorCode | "ABORTED") {
+  constructor(
+    public readonly code: ChatErrorCode | "ABORTED",
+    /** Với RATE_LIMITED: số giây phải chờ. */
+    public readonly retryAfterSec?: number,
+  ) {
     super(code);
     this.name = "ClientChatError";
   }
@@ -48,16 +53,22 @@ export async function streamChat(opts: {
         signal: ac.signal,
       });
     } catch {
-      return fail("NETWORK");
+      // Mất mạng phía trình duyệt khác với máy chủ không trả lời (đang khởi động lại).
+      return fail(typeof navigator !== "undefined" && navigator.onLine === false ? "OFFLINE" : "NETWORK");
     }
 
+    if (res.status === 429) {
+      if (opts.signal.aborted) throw new ClientChatError("ABORTED");
+      throw new ClientChatError("RATE_LIMITED", await retryAfterOf(res));
+    }
     if (!res.ok || !res.body) {
       let code: ChatErrorCode = "UPSTREAM_ERROR";
       try {
         const data = (await res.json()) as { error?: { code?: ChatErrorCode } };
         if (data?.error?.code) code = data.error.code;
       } catch {
-        // phản hồi không phải JSON (vd server sập)
+        // Phản hồi không phải JSON của app: máy chủ đang khởi động lại hoặc chưa thức dậy (trang lỗi của Render).
+        if (res.status === 502 || res.status === 503 || res.status === 504) code = "SERVER_DOWN";
       }
       return fail(code);
     }

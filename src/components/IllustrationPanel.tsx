@@ -36,6 +36,7 @@ export const IllustrationPanel = memo(function IllustrationPanel({
   onPaintingBroken,
   onVideoBroken,
   character,
+  limitNotice = null,
 }: {
   /** Ảnh tư liệu đang hiện (null: chưa có). Khi có video thì đây là ảnh dự phòng của cùng lượt. */
   image: ImageMedia | null;
@@ -60,6 +61,8 @@ export const IllustrationPanel = memo(function IllustrationPanel({
   onVideoBroken?: (videoId: string) => void;
   /** Nhân vật đang trò chuyện: dùng cho trạng thái đầu của khung minh họa. */
   character?: { id: CharacterId; name: string };
+  /** Lời báo minh họa tạm nghỉ vì vượt giới hạn tần suất, kèm thời gian chờ (Phase 7). */
+  limitNotice?: string | null;
 }) {
   const [viewing, setViewing] = useState<ViewableMedia | null>(null);
   // Giảm chuyển động: minh họa đổi tức thì, không mở cuộn.
@@ -337,10 +340,20 @@ export const IllustrationPanel = memo(function IllustrationPanel({
             {mobile}
           </m.div>
         </AnimatePresence>
+        {limitNotice && (
+          <p role="status" className="status-line bg-paper-deep/50 px-4 py-1.5 text-xs leading-snug text-ink-soft">
+            {limitNotice}
+          </p>
+        )}
       </div>
 
       {/* Máy tính: minh họa mới mở ra như cuộn tranh từ trên xuống. */}
       <div className="hidden h-full flex-col overflow-hidden rounded-lg border border-line bg-scroll/70 md:flex">
+        {limitNotice && (
+          <p role="status" className="status-line shrink-0 border-b border-line bg-paper-deep/60 px-4 py-2 text-[13px] leading-snug text-ink-soft">
+            {limitNotice}
+          </p>
+        )}
         <AnimatePresence mode={reduce ? "sync" : "wait"} initial={false}>
           <m.div
             key={visualKey}

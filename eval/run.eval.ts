@@ -57,7 +57,8 @@ describe("Bộ kiểm thử nhập vai", () => {
         );
       }
       const verdict = overallVerdict(sums);
-      console.log(`\nKết luận chung: ${verdict}`);
+      console.log(`\nLưới an toàn xưng hô (Bug #13) đã sửa: ${results.filter((r) => r.selfFixed).length} lời đáp`);
+      console.log(`Kết luận chung: ${verdict}`);
       console.log(`Bảng kết quả: ${path.relative(process.cwd(), out)}`);
 
       const infraCount = results.filter((r) => r.infra).length;

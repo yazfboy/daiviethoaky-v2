@@ -1,7 +1,7 @@
 // Tìm kiếm văn bản tiếng Việt cho chỉ mục video (thuần TypeScript, không gọi mạng, không gọi AI).
 // - foldVi: bỏ dấu, đ → d, chữ thường để so khớp không phụ thuộc cách gõ.
 // - BM25 trên từ đơn và cặp từ liền nhau (tên riêng tiếng Việt thường gồm 2 âm tiết: "bach dang", "ngo quyen").
-// - looksHistorical: lọc thô lúc dựng chỉ mục, chỉ giữ video có dấu hiệu nói về lịch sử, di tích, lễ hội.
+// - looksHistorical: lọc lúc dựng chỉ mục, chỉ giữ video nhắc tới nhân vật, triều đại, trận, di tích cụ thể.
 
 export function foldVi(s: string): string {
   return s
@@ -246,30 +246,102 @@ export class Bm25 {
   }
 }
 
-/** Cụm từ (đã bỏ dấu) cho thấy video có thể nói về lịch sử, di tích, lễ hội: dùng để lọc lúc dựng chỉ mục. */
-const HISTORY_PHRASES = [
-  // chung
-  "lich su", "danh nhan", "di tich", "di san", "anh hung dan toc", "khoi nghia", "chien thang", "tran danh", "tran chien",
-  "khang chien chong", "trieu dai", "hoang de", "nha vua", "phim tai lieu", "ky su", "bao tang", "co vat", "hien vat",
-  "le hoi", "den tho", "lang mo", "thanh co", "kinh do", "hoang thanh", "van bia", "bia da", "sac phong", "nghe thuat quan su",
+/**
+ * Lọc lúc dựng chỉ mục. Phase 7 thu hẹp để chỉ mục vừa bộ nhớ Render free (512 MB): bản cũ giữ mọi video có một cụm
+ * chung ("lễ hội", "lịch sử"...) hoặc cụm riêng so không dấu, nên lọt cả "quận Đống Đa", "xuân Bính Ngọ", "chưa có tiền lệ".
+ * - So khớp CÓ DẤU (chữ thường), vì bỏ dấu thì trùng: "Bính Ngọ"/"Bình Ngô", "tiền lệ"/"Tiền Lê", "Quán Thánh"/"quân Thanh".
+ * - Cụm đứng ngay sau "đường", "phố", "cầu", "quận", "trường"... là địa chỉ, tên công trình: không tính.
+ * - Cụm riêng (nhân vật, triều đại, trận, di tích, tác phẩm) có mặt → giữ.
+ * - Cụm riêng dễ trùng địa danh ngày nay (Đống Đa, Thăng Long, Vân Đồn...) → chỉ giữ khi có thêm cụm chung về lịch sử
+ *   (hai địa danh dễ trùng đi cùng nhau chưa đủ).
+ * - Tên dùng làm tên gọi việc ngày nay ("Chiến dịch Quang Trung", "tàu 015-Trần Hưng Đạo") không tính.
+ * - Bản tin tổng hợp ("Bản tin…", "Điểm tin…", "Thời sự…"): chỉ xét tiêu đề.
+ * - Chỉ có cụm chung → bỏ.
+ * - Không xét phần chữ ký cuối mô tả (địa chỉ đài "..., Đống Đa, Hà Nội", link đăng ký).
+ */
+const GENERIC_PHRASES = [
+  "lịch sử", "danh nhân", "di tích", "di sản", "anh hùng", "khởi nghĩa", "chiến thắng", "trận đánh", "trận chiến", "kháng chiến",
+  "triều đại", "hoàng đế", "nhà vua", "vua", "danh tướng", "phim tài liệu", "ký sự", "bảo tàng", "cổ vật", "hiện vật", "lễ hội",
+  "đền", "đền thờ", "lăng mộ", "thành cổ", "kinh đô", "hoàng thành", "văn bia", "bia đá", "sắc phong", "nghệ thuật quân sự",
+  "tưởng niệm", "giỗ", "xâm lược", "thế kỷ",
+];
+const SPECIFIC_PHRASES = [
   // triều đại, thời kỳ, đối thủ
-  "nha ngo", "nha dinh", "tien le", "nha ly", "nha tran", "nha ho", "hau le", "nha le", "le so", "nha mac", "trinh nguyen",
-  "tay son", "nha nguyen", "bac thuoc", "nam han", "nguyen mong", "quan nguyen", "quan minh", "quan thanh", "quan xiem", "quan tong",
+  "nhà ngô", "nhà đinh", "tiền lê", "nhà lý", "nhà trần", "nhà hồ", "hậu lê", "nhà lê", "lê sơ", "nhà mạc", "trịnh nguyễn",
+  "tây sơn", "nhà nguyễn", "bắc thuộc", "nguyên mông", "quân nguyên", "quân minh", "quân thanh", "quân xiêm", "quân tống",
   // nhân vật
-  "ngo quyen", "duong dinh nghe", "kieu cong tien", "hoang thao", "phung hung", "tran hung dao", "hung dao", "tran quoc tuan",
-  "tran nhan tong", "tran thanh tong", "tran quang khai", "pham ngu lao", "yet kieu", "o ma nhi", "thoat hoan", "nguyen trai",
-  "le loi", "le thai to", "le lai", "nguyen xi", "tran nguyen han", "nguyen hue", "quang trung", "nguyen nhac", "ngoc han",
-  "ton si nghi", "sam nghi dong", "le chieu thong", "an duong vuong", "hai ba trung", "ly thuong kiet", "ly thai to",
+  "ngô quyền", "dương đình nghệ", "kiều công tiễn", "hoằng tháo", "trần hưng đạo", "hưng đạo", "trần quốc tuấn",
+  "trần nhân tông", "trần thánh tông", "trần quang khải", "phạm ngũ lão", "yết kiêu", "ô mã nhi", "thoát hoan", "nguyễn trãi",
+  "lê lợi", "lê thái tổ", "lê lai", "nguyễn xí", "trần nguyên hãn", "nguyễn huệ", "quang trung", "nguyễn nhạc", "ngọc hân",
+  "tôn sĩ nghị", "sầm nghi đống", "lê chiêu thống", "an dương vương", "hai bà trưng", "lý thường kiệt", "lý thái tổ",
   // nơi chốn, sự kiện, tác phẩm
-  "bach dang", "co loa", "duong lam", "con son", "kiep bac", "van kiep", "luc dau giang", "lam kinh", "lam son", "dong da",
-  "ngoc hoi", "rach gam", "xoai mut", "phu xuan", "nui ban", "chi lang", "xuong giang", "van don", "dien hong", "dong bo dau",
-  "chuong duong", "ham tu", "binh ngo", "hich tuong si", "dai cao", "dai viet", "thang long",
-].map((p) => syllables(p).join(" "));
+  "bạch đằng", "cổ loa", "đường lâm", "côn sơn", "kiếp bạc", "vạn kiếp", "lục đầu giang", "lam kinh", "lam sơn", "đống đa",
+  "ngọc hồi", "rạch gầm", "xoài mút", "phú xuân", "núi bân", "chi lăng", "xương giang", "vân đồn", "diên hồng", "đông bộ đầu",
+  "chương dương", "hàm tử", "bình ngô", "hịch tướng sĩ", "đại cáo", "đại việt", "thăng long", "nam hán",
+];
+/** Cụm riêng trùng tên quận, phường, cầu, công trình, nước khác ngày nay: cần thêm ngữ cảnh lịch sử. */
+const AMBIGUOUS_PHRASES = new Set([
+  "đống đa", "thăng long", "vân đồn", "đại việt", "nam hán", "chương dương", "hàm tử", "phú xuân", "ngọc hồi", "lam sơn",
+  "côn sơn", "đường lâm", "cổ loa", "hưng đạo",
+]);
+/** Một hoặc hai chữ đứng ngay trước cho thấy cụm là địa chỉ, tên trường, tên công trình, tên gọi việc ngày nay. */
+const ADDRESS_BEFORE = new Set([
+  "đường", "phố", "cầu", "quận", "phường", "huyện", "xã", "thị trấn", "số", "ngõ", "ngách", "trường", "thpt", "thcs", "chợ",
+  "tòa", "khu", "bến", "sân", "ga", "hồ", "viện", "đại lộ", "nút giao", "ngã tư", "ngã ba", "tuyến", "dự án", "chung cư",
+  "công ty", "tập đoàn", "khách sạn", "nhà hát", "rạp", "hầm", "trạm", "cảng", "sân bay", "quảng trường", "công viên",
+  "chiến dịch", "tàu", "biên đội", "giải", "cúp", "quỹ", "đề án", "phong trào", "chương trình",
+]);
 
-/** Tiêu đề hoặc mô tả có dấu hiệu nói về lịch sử. */
-export function looksHistorical(title: string, description: string): boolean {
-  const text = ` ${syllables(`${title} ${description}`).join(" ")} `;
-  return HISTORY_PHRASES.some((p) => text.includes(` ${p} `));
+/** Chữ thường có dấu, tách theo chữ/số, nối bằng một dấu cách, hai đầu có dấu cách. */
+function wordsVi(s: string): string {
+  return ` ${s.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).join(" ")} `;
+}
+
+/** Cụm có xuất hiện ít nhất một lần mà không phải địa chỉ / tên công trình. */
+function mentionsNotAddress(text: string, phrase: string): boolean {
+  const needle = ` ${phrase} `;
+  for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+    const before = text.slice(Math.max(0, i - 24), i).trim().split(" ");
+    const one = before.at(-1) ?? "";
+    const two = before.slice(-2).join(" ");
+    // Số đứng ngay trước là số hiệu ("tàu 015-Trần Hưng Đạo", "số 91 Trần Hưng Đạo").
+    if (!ADDRESS_BEFORE.has(one) && !ADDRESS_BEFORE.has(two) && !/^\d+$/.test(one)) return true;
+  }
+  return false;
+}
+
+/** Dòng mở đầu phần chữ ký của kênh (địa chỉ đài, link đăng ký...): từ dòng này trở đi không xét. */
+const SIGNATURE_LINE = /^\s*[-_=*~—]{3,}\s*$|subscribe|đăng ký kênh|theo dõi kênh|kênh youtube chính thức|thông tin liên hệ|https?:\/\//iu;
+
+/** Phần mô tả do người làm video viết, bỏ phần chữ ký lặp lại ở mọi video của kênh. */
+function ownDescription(description: string): string {
+  const lines = description.split(/\r?\n/);
+  const cut = lines.findIndex((l) => SIGNATURE_LINE.test(l));
+  return (cut < 0 ? lines : lines.slice(0, cut)).join("\n");
+}
+
+/** Bản tin tổng hợp nhiều chuyện: mô tả liệt kê đủ thứ tin, chỉ tính khi tiêu đề có cụm riêng. */
+const NEWS_ROUNDUP_TITLE = /^\W*(\[[^\]]*\]\s*)?(bản tin|điểm tin|thời sự|tin nóng|tin tức|chuyển động|toàn cảnh|nhịp sống)/iu;
+
+/** Video ngắn hơn mức này (thường là tin thời sự) chỉ giữ khi tiêu đề có cụm riêng. */
+export const SHORT_VIDEO_SEC = 300;
+
+/**
+ * Tiêu đề hoặc mô tả có dấu hiệu nói về lịch sử (xem quy tắc ở trên).
+ * durationSec (nếu đã biết): video ngắn dưới 5 phút phải có cụm riêng ngay trong tiêu đề, vì tin ngắn hay chỉ nhắc
+ * lịch sử thoáng qua ở mô tả (vd tin chuẩn bị lễ hội ở đền thờ Ngô Quyền, không có cảnh trận Bạch Đằng).
+ */
+export function looksHistorical(title: string, description: string, durationSec?: number | null): boolean {
+  const roundup = NEWS_ROUNDUP_TITLE.test(title.normalize("NFC"));
+  const text = wordsVi(roundup ? title : `${title} ${ownDescription(description)}`);
+  const specific = SPECIFIC_PHRASES.filter((p) => mentionsNotAddress(text, p));
+  if (specific.length === 0) return false;
+  if (typeof durationSec === "number" && durationSec < SHORT_VIDEO_SEC) {
+    const titleText = wordsVi(title);
+    if (!specific.some((p) => mentionsNotAddress(titleText, p))) return false;
+  }
+  if (specific.some((p) => !AMBIGUOUS_PHRASES.has(p))) return true;
+  return GENERIC_PHRASES.some((p) => text.includes(` ${p} `));
 }
 
 /** Thời lượng ISO 8601 của YouTube ("PT1H2M3S") → giây; sai định dạng thì null. */
