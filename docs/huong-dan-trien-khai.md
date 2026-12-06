@@ -1,14 +1,24 @@
 # Hướng dẫn triển khai public (Phase 7)
 
 Việc chủ dự án làm một lần trên Render và GitHub. Coder không tạo tài khoản hay khóa.
-App chạy trên Render (web service gói miễn phí, vùng Singapore); trang github.io chỉ là cổng vào.
+App chạy trên Render (web service gói miễn phí, vùng Oregon, Mỹ); trang github.io chỉ là cổng vào.
+Không dùng vùng Singapore: Gemini từ chối gọi từ IP Render Singapore ("User location is not supported for the API use."), mọi luồng AI đều lỗi.
+
+## Chuyển service đã tạo ở Singapore sang Oregon
+
+Render không cho đổi vùng của service đã có, phải xóa rồi tạo lại.
+
+1. Render Dashboard → service **dai-viet-hoa-ky** → **Settings** → cuối trang **Delete Web Service** → gõ tên để xác nhận.
+2. Dashboard → **Blueprints** → Blueprint cũ → **Settings** → **Delete Blueprint**.
+3. Làm lại toàn bộ mục A bên dưới. Bản mới không có bản đang chạy để lấy chỉ mục video, nên lần build này dựng chỉ mục từ đầu (khoảng 3.000 đơn vị quota YouTube, 10–20 phút).
+4. Nếu URL mới khác `https://dai-viet-hoa-ky.onrender.com`, làm bước B.3 (biến `APP_URL`) rồi chạy lại workflow cổng vào.
 
 ## A. Tạo service trên Render (khoảng 15 phút, lần build đầu thêm 10–20 phút)
 
 1. Vào https://dashboard.render.com, đăng nhập bằng GitHub (nếu chưa có tài khoản thì tạo, gói Hobby miễn phí).
 2. Bấm **New** → **Blueprint**.
 3. Chọn repo `yazfboy/daiviethoaky-v2` (lần đầu phải bấm "Configure account" để cho Render đọc repo này), nhánh `main`.
-4. Render đọc file `render.yaml` và hiện service **dai-viet-hoa-ky** (Web Service, Free, Singapore). Đặt tên Blueprint tùy ý.
+4. Render đọc file `render.yaml` và hiện service **dai-viet-hoa-ky** (Web Service, Free, Oregon). Đặt tên Blueprint tùy ý.
 5. Render hỏi giá trị cho 4 biến (đánh dấu `sync: false`). Dán đúng giá trị như trong file `.env` ở máy:
    - `GEMINI_API_KEYS`
    - `CLOUDFLARE_ACCOUNT_ID`
