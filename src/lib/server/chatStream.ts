@@ -252,7 +252,9 @@ export async function startChatStream(opts: StartOptions): Promise<StartedStream
       const kind = classifyError(winner.err);
       failures.push(kind);
       const status = (winner.err as { status?: number })?.status;
-      log(`khóa #${attempt.key.index}: lỗi ${kind}${status ? ` (HTTP ${status})` : ""}`);
+      // Ghi kèm lời báo lỗi của Gemini (không chứa lời người dùng hay khóa) để chẩn đoán trên máy chủ public.
+      const detail = String((winner.err as Error)?.message ?? winner.err).replace(/AIza[\w-]{20,}/g, "AIza…").slice(0, 300);
+      log(`khóa #${attempt.key.index}: lỗi ${kind}${status ? ` (HTTP ${status})` : ""}: ${detail}`);
 
       if (kind === "fatal") {
         throw new ChatStreamError("UPSTREAM_ERROR", String((winner.err as Error)?.message ?? winner.err));
