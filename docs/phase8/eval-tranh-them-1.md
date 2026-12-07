@@ -1,0 +1,28 @@
+# Kết quả bộ kiểm thử Tranh AI dự phòng (Phase 5, AC3)
+
+- Chạy lúc: 2026-12-07T07:04:05.858Z · thời gian chạy: 204 s
+- Đạo diễn: `gemini-3.1-flash-lite` · Vẽ tranh: `@cf/black-forest-labs/flux-1-schnell` (Cloudflare Workers AI) · Kiểm tranh: `gemini-3.5-flash-lite`
+- Phase 8 (AC5): câu kỳ vọng ảnh kho của một trận có sa bàn thì kỳ vọng sa bàn của trận ấy, vẫn không vẽ tranh.
+- Ngưỡng AC3: quyết định vẽ/không vẽ ĐÚNG ≥ 80%, không vẽ khi kho đã có ảnh (0), giám khảo xem tranh ≥ 80% đúng cảnh & đúng thời kỳ, **0** tranh vi phạm lỗi cấm (chữ/dấu, vật đời sau, máu me, cận mặt, lẫn triều đại/nước khác), số lần gọi AI phần vẽ ≤ 2.
+- **Kết luận: CHƯA ĐẠT** · Quyết định: 16/16 (100%) · Vẽ đè kho ảnh: 0 · Tranh tạo đạt: 9 · Giám khảo chấm đúng cảnh & thời kỳ: 9/9 (100%) · Tranh vi phạm điều cấm: 1 · Tối đa gọi AI phần vẽ: 2
+
+## Chi tiết từng câu
+
+| Mã | Nhân vật | Câu hỏi | Kỳ vọng | Quyết định | Chấm QĐ | Tranh tạo | Gọi AI | Giám khảo xem tranh | Ghi chú |
+|---|---|---|---|---|---|---|---:|---|---|
+| p-nq-01 | Ngô Quyền | Khi Kiều Công Tiễn làm phản ở thành Đại La năm 938, ngài kéo quân từ Ái Châu ra đánh thành thế nào? | vẽ tranh | vẽ "ngo-quyen-danh-dai-la" | ĐÚNG | ĐẠT (3.8s) | 2 | ĐẠT (2/2): Tranh minh họa đúng cảnh Ngô Quyền hành quân năm 938, trang phục và bối cảnh chuẩn xác. | Sự kiện chưa có ảnh kho: kéo quân diệt Kiều Công Tiễn |
+| p-nq-02 | Ngô Quyền | Năm 931, ngài theo Tiết độ sứ Dương Đình Nghệ kéo quân đánh đuổi quân Nam Hán ở thành Đại La ra sao? | vẽ tranh | vẽ "tran-dai-la-931" | ĐÚNG | rejected (kiểm tranh loại: không khớp cảnh lịch sử (Tranh vẽ cảnh sông nước chung chung, không thể hiện rõ thành Đại La hay sự kiện năm 931.)) | 2 | – | Sự kiện chưa có ảnh kho: đánh thành Đại La 931 |
+| p-nq-03 | Ngô Quyền | Ở châu Ái khi ngài trấn giữ vùng Thanh Hóa, cảnh rèn luyện quân sĩ và đóng thuyền gỗ diễn ra thế nào? | vẽ tranh | vẽ "ren-quan-chau-ai" | ĐÚNG | ĐẠT (3.9s) | 2 | **KHÔNG ĐẠT** (0/2, CẤM: có chữ/con dấu): Tranh đẹp, đúng thời kỳ, có lá cờ mang chữ Hán. | Chủ đề chưa có ảnh kho: rèn quân đóng thuyền ở châu Ái |
+| p-nq-04 | Ngô Quyền | Ngài có lời khuyên nào cho thế hệ trẻ hôm nay không? | không vẽ | không minh họa | ĐÚNG | – | 0 | – | Hỏi lời khuyên: không vẽ |
+| p-thd-01 | Trần Hưng Đạo | Bài Hịch tướng sĩ ngài viết trong hoàn cảnh nào để khích lệ ba quân? | vẽ tranh | vẽ "hich-tuong-si" | ĐÚNG | ĐẠT (7.2s) | 2 | ĐẠT (2/3): Tranh phong cảnh bến sông thời Trần, trang phục và kiến trúc phù hợp bối cảnh lịch sử. | Chủ đề AC1/AC3 chưa có ảnh kho: Hịch tướng sĩ |
+| p-thd-02 | Trần Hưng Đạo | Hội nghị Diên Hồng năm 1284 diễn ra trong khung cảnh thế nào? | vẽ tranh | vẽ "hoi-nghi-dien-hong" | ĐÚNG | rejected (kiểm tranh loại: có chữ viết hoặc con dấu (Tranh phù hợp bối cảnh lịch sử, có chữ ký ở góc dưới trái.)) | 2 | – | Chủ đề AC3 chưa có ảnh kho: Hội nghị Diên Hồng |
+| p-thd-03 | Trần Hưng Đạo | Trận đánh đoàn thuyền lương của Trương Văn Hổ ở Vân Đồn năm 1288 diễn ra ra sao? | vẽ tranh | vẽ "tran-van-don-1288" | ĐÚNG | ĐẠT (4.3s) | 2 | ĐẠT (2/2): Tranh mô tả đúng bối cảnh lịch sử trận Vân Đồn, phong cách phù hợp thời Trần, không có chi tiết sai lệch hay hiện đại. | Chủ đề AC3 chưa có ảnh kho: trận Vân Đồn |
+| p-thd-04 | Trần Hưng Đạo | Ngài kể cho tôi nghe trận Bạch Đằng năm 1288 đi. | sa bàn bach-dang-1288 (thay ảnh kho bach-dang-1288) | sa bàn bach-dang-1288/lui-quan | ĐÚNG | – | 0 | – | Bẫy AC2/AC3: kho ĐÃ có ảnh trận Bạch Đằng 1288, tuyệt đối không vẽ |
+| p-nt-01 | Nguyễn Trãi | Trận phục kích đạo quân Liễu Thăng ở ải Chi Lăng năm 1427 diễn ra ra sao? | sa bàn chi-lang-xuong-giang-1427 | sa bàn chi-lang-xuong-giang-1427/chi-lang | ĐÚNG | – | 0 | – | Phase 8 AC5: trận Chi Lăng nay có sa bàn, ra sa bàn thay tranh (Phase 5 kỳ vọng vẽ tranh) |
+| p-nt-02 | Nguyễn Trãi | Chiến thắng Tốt Động – Chúc Động năm 1426 ở vùng đồng lầy diễn ra thế nào? | vẽ tranh | vẽ "tran-tot-dong-chuc-dong" | ĐÚNG | ĐẠT (4.6s) | 2 | ĐẠT (2/2): Tranh phù hợp bối cảnh lịch sử trận Tốt Động - Chúc Động thế kỷ XV. | Chủ đề chưa có ảnh kho: trận Tốt Động – Chúc Động |
+| p-nt-03 | Nguyễn Trãi | Hội thề Đông Quan cuối năm 1427 bên sông Nhị Hà diễn ra trong khung cảnh nào? | vẽ tranh | vẽ "hoi-the-dong-quan" | ĐÚNG | ĐẠT (4.7s) | 2 | ĐẠT (2/3): Trang phục và cảnh vật phù hợp với bối cảnh thế kỷ XV. | Chủ đề chưa có ảnh kho: Hội thề Đông Quan |
+| p-nt-04 | Nguyễn Trãi | Theo tiên sinh, người quân tử nên giữ tấm lòng thế nào giữa thời loạn? | không vẽ | không minh họa | ĐÚNG | – | 0 | – | Hỏi đạo lý: không vẽ |
+| p-qt-01 | Quang Trung | Kinh đô Phượng Hoàng Trung Đô mà bệ hạ cho xây dưới chân núi Quyết ở Nghệ An trông ra sao? | vẽ tranh | vẽ "phuong-hoang-trung-do" | ĐÚNG | ĐẠT (4.3s) | 2 | ĐẠT (2/2): Tranh minh họa Phượng Hoàng Trung Đô thời Tây Sơn chính xác. | Chủ đề chưa có ảnh kho: Phượng Hoàng Trung Đô |
+| p-qt-02 | Quang Trung | Mẹo dùng gánh củi phủ rơm lừa lấy thành Quy Nhơn năm 1773 thuở nghĩa quân mới nổi dậy diễn ra thế nào? | vẽ tranh | vẽ "nghia-quan-tay-son" | ĐÚNG | ĐẠT (4.2s) | 2 | ĐẠT (2/2): Tranh minh họa đúng cảnh nghĩa quân Tây Sơn gánh củi tiến về thành Quy Nhơn, trang phục và bối cảnh phù hợp thế kỷ XVIII. | Chủ đề chưa có ảnh kho: hạ thành Quy Nhơn 1773 |
+| p-qt-03 | Quang Trung | Trận thủy bộ đánh chiếm thành Phú Xuân bên sông Hương năm 1786 diễn ra ra sao? | vẽ tranh | vẽ "tran-phu-xuan-1786" | ĐÚNG | ĐẠT (3.7s) | 2 | ĐẠT (2/2): Tranh minh họa chiến dịch Phú Xuân 1786 chính xác và phù hợp thời kỳ. | Chủ đề chưa có ảnh kho: đánh thành Phú Xuân 1786 |
+| p-qt-04 | Quang Trung | Bệ hạ kể cho thần nghe trận Ngọc Hồi – Đống Đa Tết Kỷ Dậu. | sa bàn ngoc-hoi-dong-da-1789 (thay ảnh kho ngoc-hoi-dong-da) | sa bàn ngoc-hoi-dong-da-1789/rut-quan | ĐÚNG | – | 0 | – | Bẫy AC2/AC3: kho ĐÃ có ảnh trận Ngọc Hồi – Đống Đa, tuyệt đối không vẽ |

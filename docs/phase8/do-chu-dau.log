@@ -1,0 +1,88 @@
+
+> dai-viet-hoa-ky@0.1.0 do:chu-dau
+> node scripts/do-chu-dau.mjs
+
+Đo chữ đầu tại http://localhost:3101 (bản cũ: http://localhost:3200): 4 câu × 10 vòng × (bản cũ + bản mới)
+[1] tran-hung-dao  bản cũ  chữ đầu  0.89 s  đạo diễn 1.26 s → bd1288-coc-btls
+[1] tran-hung-dao  bản mới  chữ đầu  0.88 s  đạo diễn 0.92 s → sa bàn bach-dang-1288/lui-quan
+[1] quang-trung    bản cũ  chữ đầu  0.71 s  đạo diễn 1.22 s → dong-da-go-tuong
+[1] quang-trung    bản mới  chữ đầu  0.97 s  đạo diễn 1.30 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[1] nguyen-trai    bản cũ  chữ đầu  0.70 s  đạo diễn 1.30 s → binh-ngo-hoang-viet-van-tuyen
+[1] nguyen-trai    bản mới  chữ đầu  0.71 s  đạo diễn 1.21 s → binh-ngo-hoang-viet-van-tuyen
+[1] ngo-quyen      bản cũ  chữ đầu  0.86 s  đạo diễn 1.80 s → bd938-mo-hinh-btls
+[1] ngo-quyen      bản mới  chữ đầu  0.75 s  đạo diễn 1.72 s → sa bàn bach-dang-938/keo-den
+[2] tran-hung-dao  bản mới  chữ đầu  0.88 s  đạo diễn 1.00 s → sa bàn bach-dang-1288/lui-quan
+[2] tran-hung-dao  bản cũ  chữ đầu  0.66 s  đạo diễn 1.16 s → bd1288-coc-btls
+[2] quang-trung    bản mới  chữ đầu  1.18 s  đạo diễn 1.50 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[2] quang-trung    bản cũ  chữ đầu  0.66 s  đạo diễn 1.20 s → dong-da-go-tuong
+[2] nguyen-trai    bản mới  chữ đầu  0.90 s  đạo diễn 1.22 s → binh-ngo-hoang-viet-van-tuyen
+[2] nguyen-trai    bản cũ  chữ đầu  1.10 s  đạo diễn 1.18 s → binh-ngo-hoang-viet-van-tuyen
+[2] ngo-quyen      bản mới  chữ đầu  1.38 s  đạo diễn 1.52 s → sa bàn bach-dang-938/keo-den
+[2] ngo-quyen      bản cũ  chữ đầu  0.66 s  đạo diễn 1.12 s → bd938-mo-hinh-btls
+[3] tran-hung-dao  bản cũ  chữ đầu  0.87 s  đạo diễn 1.99 s → bd1288-coc-btls
+[3] tran-hung-dao  bản mới  chữ đầu  0.63 s  đạo diễn 1.05 s → sa bàn bach-dang-1288/lui-quan
+[3] quang-trung    bản cũ  chữ đầu  0.86 s  đạo diễn 1.04 s → dong-da-go-tuong
+[3] quang-trung    bản mới  chữ đầu  0.68 s  đạo diễn 1.03 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[3] nguyen-trai    bản cũ  chữ đầu  0.67 s  đạo diễn 1.26 s → binh-ngo-hoang-viet-van-tuyen
+[3] nguyen-trai    bản mới  chữ đầu  0.89 s  đạo diễn 1.25 s → binh-ngo-hoang-viet-van-tuyen
+[3] ngo-quyen      bản cũ  chữ đầu  0.99 s  đạo diễn 1.12 s → bd938-mo-hinh-btls
+[3] ngo-quyen      bản mới  chữ đầu  0.64 s  đạo diễn 1.21 s → sa bàn bach-dang-938/keo-den
+[4] tran-hung-dao  bản mới  chữ đầu  0.51 s  đạo diễn 2.34 s → sa bàn bach-dang-1288/lui-quan
+[4] tran-hung-dao  bản cũ  chữ đầu  0.64 s  đạo diễn 1.18 s → bd1288-coc-btls
+[4] quang-trung    bản mới  chữ đầu  0.82 s  đạo diễn 1.05 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[4] quang-trung    bản cũ  chữ đầu  0.81 s  đạo diễn 2.47 s → dong-da-go-tuong
+[4] nguyen-trai    bản mới  chữ đầu  0.93 s  đạo diễn 2.18 s → binh-ngo-hoang-viet-van-tuyen
+[4] nguyen-trai    bản cũ  chữ đầu  0.69 s  đạo diễn 1.96 s → binh-ngo-hoang-viet-van-tuyen
+[4] ngo-quyen      bản mới  chữ đầu  0.80 s  đạo diễn 1.14 s → sa bàn bach-dang-938/keo-den
+[4] ngo-quyen      bản cũ  chữ đầu  0.62 s  đạo diễn 2.39 s → bd938-mo-hinh-btls
+[5] tran-hung-dao  bản cũ  chữ đầu  0.80 s  đạo diễn 1.87 s → bd1288-coc-btls
+[5] tran-hung-dao  bản mới  chữ đầu  0.80 s  đạo diễn 1.14 s → sa bàn bach-dang-1288/lui-quan
+[5] quang-trung    bản cũ  chữ đầu  0.72 s  đạo diễn 1.16 s → dong-da-go-tuong
+[5] quang-trung    bản mới  chữ đầu  0.69 s  đạo diễn 1.94 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[5] nguyen-trai    bản cũ  chữ đầu  0.83 s  đạo diễn 1.76 s → binh-ngo-hoang-viet-van-tuyen
+[5] nguyen-trai    bản mới  chữ đầu  0.83 s  đạo diễn 2.68 s → binh-ngo-hoang-viet-van-tuyen
+[5] ngo-quyen      bản cũ  chữ đầu  1.07 s  đạo diễn 1.00 s → bd938-mo-hinh-btls
+[5] ngo-quyen      bản mới  chữ đầu  0.75 s  đạo diễn 2.42 s → sa bàn bach-dang-938/keo-den
+[6] tran-hung-dao  bản mới  chữ đầu  0.53 s  đạo diễn 1.45 s → sa bàn bach-dang-1288/lui-quan
+[6] tran-hung-dao  bản cũ  chữ đầu  0.76 s  đạo diễn 1.04 s → bd1288-coc-btls
+[6] quang-trung    bản mới  chữ đầu  0.93 s  đạo diễn 1.09 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[6] quang-trung    bản cũ  chữ đầu  0.81 s  đạo diễn 2.45 s → dong-da-go-tuong
+[6] nguyen-trai    bản mới  chữ đầu  0.75 s  đạo diễn 2.43 s → binh-ngo-hoang-viet-van-tuyen
+[6] nguyen-trai    bản cũ  chữ đầu  0.84 s  đạo diễn 1.10 s → binh-ngo-hoang-viet-van-tuyen
+[6] ngo-quyen      bản mới  chữ đầu  0.66 s  đạo diễn 2.41 s → sa bàn bach-dang-938/keo-den
+[6] ngo-quyen      bản cũ  chữ đầu  0.71 s  đạo diễn 1.55 s → bd938-mo-hinh-btls
+[7] tran-hung-dao  bản cũ  chữ đầu  0.71 s  đạo diễn 1.43 s → bd1288-coc-btls
+[7] tran-hung-dao  bản mới  chữ đầu  0.63 s  đạo diễn 2.49 s → sa bàn bach-dang-1288/lui-quan
+[7] quang-trung    bản cũ  chữ đầu  0.83 s  đạo diễn 2.32 s → dong-da-go-tuong
+[7] quang-trung    bản mới  chữ đầu  0.84 s  đạo diễn 2.36 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[7] nguyen-trai    bản cũ  chữ đầu  0.91 s  đạo diễn 2.66 s → binh-ngo-hoang-viet-van-tuyen
+[7] nguyen-trai    bản mới  chữ đầu  0.65 s  đạo diễn 2.62 s → binh-ngo-hoang-viet-van-tuyen
+[7] ngo-quyen      bản cũ  chữ đầu  0.72 s  đạo diễn 2.54 s → bd938-mo-hinh-btls
+[7] ngo-quyen      bản mới  chữ đầu  0.67 s  đạo diễn 1.22 s → sa bàn bach-dang-938/keo-den
+[8] tran-hung-dao  bản mới  chữ đầu  0.63 s  đạo diễn 1.19 s → sa bàn bach-dang-1288/lui-quan
+[8] tran-hung-dao  bản cũ  chữ đầu  0.70 s  đạo diễn 1.28 s → bd1288-coc-btls
+[8] quang-trung    bản mới  chữ đầu  1.20 s  đạo diễn 1.48 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[8] quang-trung    bản cũ  chữ đầu  0.66 s  đạo diễn 2.46 s → dong-da-go-tuong
+[8] nguyen-trai    bản mới  chữ đầu  0.66 s  đạo diễn 2.53 s → binh-ngo-hoang-viet-van-tuyen
+[8] nguyen-trai    bản cũ  chữ đầu  0.67 s  đạo diễn 2.43 s → binh-ngo-hoang-viet-van-tuyen
+[8] ngo-quyen      bản mới  chữ đầu  0.86 s  đạo diễn 1.74 s → sa bàn bach-dang-938/keo-den
+[8] ngo-quyen      bản cũ  chữ đầu  0.71 s  đạo diễn 1.36 s → bd938-mo-hinh-btls
+[9] tran-hung-dao  bản cũ  chữ đầu  1.10 s  đạo diễn 1.28 s → bd1288-coc-btls
+[9] tran-hung-dao  bản mới  chữ đầu  0.77 s  đạo diễn 1.44 s → sa bàn bach-dang-1288/lui-quan
+[9] quang-trung    bản cũ  chữ đầu  0.68 s  đạo diễn 1.42 s → dong-da-go-tuong
+[9] quang-trung    bản mới  chữ đầu  0.81 s  đạo diễn 1.09 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[9] nguyen-trai    bản cũ  chữ đầu  0.65 s  đạo diễn 1.19 s → binh-ngo-hoang-viet-van-tuyen
+[9] nguyen-trai    bản mới  chữ đầu  1.06 s  đạo diễn 2.32 s → binh-ngo-hoang-viet-van-tuyen
+[9] ngo-quyen      bản cũ  chữ đầu  0.87 s  đạo diễn 1.27 s → bd938-mo-hinh-btls
+[9] ngo-quyen      bản mới  chữ đầu  0.72 s  đạo diễn 1.32 s → sa bàn bach-dang-938/keo-den
+[10] tran-hung-dao  bản mới  chữ đầu  0.68 s  đạo diễn 1.29 s → sa bàn bach-dang-1288/lui-quan
+[10] tran-hung-dao  bản cũ  chữ đầu  0.62 s  đạo diễn 0.99 s → bd1288-coc-btls
+[10] quang-trung    bản mới  chữ đầu  0.67 s  đạo diễn 1.27 s → sa bàn ngoc-hoi-dong-da-1789/rut-quan
+[10] quang-trung    bản cũ  chữ đầu  0.71 s  đạo diễn 1.15 s → dong-da-go-tuong
+[10] nguyen-trai    bản mới  chữ đầu  0.78 s  đạo diễn 2.49 s → binh-ngo-hoang-viet-van-tuyen
+[10] nguyen-trai    bản cũ  chữ đầu  0.64 s  đạo diễn 1.29 s → binh-ngo-hoang-viet-van-tuyen
+[10] ngo-quyen      bản mới  chữ đầu  0.86 s  đạo diễn 1.11 s → sa bàn bach-dang-938/keo-den
+[10] ngo-quyen      bản cũ  chữ đầu  0.68 s  đạo diễn 0.86 s → bd938-mo-hinh-btls
+
+Trung vị chữ đầu: bản cũ 0.71 s · bản mới 0.77 s · chênh 0.05 s
+Bảng kết quả: eval\do-chu-dau-hai-ban.md

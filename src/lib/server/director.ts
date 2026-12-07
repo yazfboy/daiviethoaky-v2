@@ -77,12 +77,12 @@ Quy tắc:
  */
 export const DIRECTOR_SA_BAN_RULES = `
 SA BÀN TRẬN ĐÁNH. Ngoài "topic", điền "saBan": một mã "<trận>/<giai đoạn>" trong DANH SÁCH SA BÀN, hoặc "none".
-7. Chọn sa bàn khi câu trả lời sắp tới sẽ kể về một trận có trong danh sách: diễn biến, cách bày quân, hướng đánh, mưu kế trên trận, địa thế, kết cục. Hỏi chung về cả trận (vd "kể về trận Bạch Đằng") thì chọn giai đoạn đầu của trận.
+7. Chọn sa bàn khi câu trả lời sắp tới sẽ kể về một trận có trong danh sách: diễn biến, cách bày quân, hướng đánh, mưu kế trên trận, địa thế, kết cục. Hỏi chung về cả trận (vd "kể về trận Bạch Đằng") thì chọn giai đoạn đầu của trận. Mọi trận trong danh sách đều là trận nhân vật này kể được, kể cả trận đời trước do người khác chỉ huy (vd hỏi Quang Trung về trận của Ngô Quyền, Hưng Đạo Vương hay Lê Sát): không dự trận, không chỉ huy KHÔNG phải lý do để bỏ sa bàn.
 8. Chọn đúng giai đoạn câu hỏi nhắm tới, theo phần "Chọn khi" của từng giai đoạn. Câu hỏi nối tiếp ("rồi sao nữa", "sau đó thế nào") khi đang mở sa bàn của một trận thì chọn giai đoạn kế của trận đó; hỏi lại đúng điều đang xem thì giữ giai đoạn đang mở.
-9. Trận phải khớp với câu hỏi: theo năm, đối thủ, người chỉ huy được nhắc tới; trận Bạch Đằng năm 938 và năm 1288 là hai trận khác nhau. Câu hỏi về một trận không có trong danh sách (kể cả trận ở thời sau nhân vật) thì "saBan" = "none".
+9. Trận phải khớp với câu hỏi: theo năm, đối thủ, người chỉ huy được nhắc tới; trận Bạch Đằng năm 938 và năm 1288 là hai trận khác nhau. Câu hỏi về một trận không có trong danh sách (kể cả trận ở thời sau nhân vật) thì "saBan" = "none". Một cuộc đánh khác xảy ra trước đó ở nơi khác (vd kéo quân đánh một tòa thành trước khi có trận) cũng không phải trận trong danh sách.
 10. Không chọn sa bàn khi hỏi về hiện vật, di tích, đền thờ, tượng, dung mạo, thơ văn, cảm nghĩ, bài học, đạo lý; khi đó xét "topic" theo các quy tắc trên.
 11. Biết là hỏi về trận nhưng không rõ giai đoạn nào thì chọn giai đoạn đầu của trận. Không chắc có nên chọn sa bàn hay không thì "none".
-12. Khi "saBan" khác "none" thì "topic" là "none" (sa bàn thay cho ảnh) và không đề nghị vẽ tranh.
+12. Khi "saBan" khác "none" thì "topic" là "none" (sa bàn thay cho ảnh) và không đề nghị vẽ tranh. Trận đã có trong danh sách sa bàn thì không vẽ tranh thay.
 `.trim();
 
 /** Quy tắc thêm khi phần vẽ tranh AI dự phòng bật (nối sau DIRECTOR_SYSTEM; tắt thì không gửi). */
@@ -118,7 +118,7 @@ function saBanSection(characterId: string, open: { battle: string; stage: string
     info && at >= 0 && battles.includes(info)
       ? `${saBanCode(info.id, open!.stage)} (${info.name}, giai đoạn ${at + 1}/${info.stages.length} "${info.stages[at].title}")`
       : "không có";
-  return [`DANH SÁCH SA BÀN (mã dạng <trận>/<giai đoạn>):\n${list}`, `SA BÀN ĐANG MỞ Ở KHUNG MINH HỌA: ${openLine}`];
+  return [`DANH SÁCH SA BÀN (mã dạng <trận>/<giai đoạn>; nhân vật kể được mọi trận dưới đây, dù không dự trận hay trận thuộc triều khác):\n${list}`, `SA BÀN ĐANG MỞ Ở KHUNG MINH HỌA: ${openLine}`];
 }
 
 export function buildDirectorPrompt(
@@ -139,9 +139,16 @@ export function buildDirectorPrompt(
         : `${name}: ${m.text.length > MAX_MODEL_CHARS ? `${m.text.slice(0, MAX_MODEL_CHARS)}…` : m.text}`,
     )
     .join("\n");
+  // Trận đã có sa bàn: chủ đề ảnh cùng trận chỉ còn dành cho câu hỏi hiện vật, di tích, tranh vẽ. Để nguyên "Chọn khi"
+  // của kho ảnh (hỏi về trận) thì hai danh sách tranh nhau, mô hình có lúc chọn ảnh thay sa bàn.
+  const battleTopics = new Set(battlesFor(characterId).map((b) => b.topic));
+  const whenOf = (t: Topic) =>
+    battleTopics.has(t.id)
+      ? "CHỈ khi hỏi về hiện vật, di tích, tượng, tranh vẽ còn lại của trận này. Hỏi về chính trận đánh thì chọn sa bàn, không chọn chủ đề này."
+      : t.when;
   return [
     `NHÂN VẬT: ${name} (hiện tại là năm ${present}; nhân vật không biết gì sau năm này).`,
-    `DANH SÁCH CHỦ ĐỀ CÓ ẢNH:\n${topics.map((t) => `- ${t.id}: ${t.title}. Chọn khi: ${t.when}`).join("\n")}`,
+    `DANH SÁCH CHỦ ĐỀ CÓ ẢNH:\n${topics.map((t) => `- ${t.id}: ${t.title}. Chọn khi: ${whenOf(t)}`).join("\n")}`,
     ...saBanSection(characterId, open),
     `HỘI THOẠI GẦN ĐÂY:\n${context || "(chưa có)"}`,
     `CÂU HỎI MỚI NHẤT CỦA NGƯỜI DÙNG: ${last?.text.slice(0, MAX_USER_CHARS) ?? ""}`,
@@ -152,11 +159,12 @@ export function responseSchema(topicIds: string[], opts: { painting?: boolean; s
   const properties: Record<string, unknown> = { reason: { type: Type.STRING } };
   const required = ["reason"];
   const propertyOrdering = ["reason"];
-  // Sa bàn đứng trước topic: mô hình quyết định sa bàn trước (quy tắc 12: có sa bàn thì topic = "none").
+  // Sa bàn đứng đầu, trước cả "reason": mô hình chọn sa bàn trước (quy tắc 12: có sa bàn thì topic = "none"). Để lý do
+  // trước thì model dự phòng hay tự bỏ sa bàn với lý do "nhân vật không chỉ huy trận này".
   if (opts.saBanCodes?.length) {
     properties.saBan = { type: Type.STRING, enum: [...opts.saBanCodes, "none"] };
     required.push("saBan");
-    propertyOrdering.push("saBan");
+    propertyOrdering.unshift("saBan");
   }
   properties.topic = { type: Type.STRING, enum: [...topicIds, "none"] };
   required.push("topic");

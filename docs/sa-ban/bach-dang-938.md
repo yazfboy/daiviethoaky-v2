@@ -62,7 +62,7 @@ Mọi đạo quân thủy và mọi mũi tên của thủy quân đều nằm tr
 - Bản đồ: Ngô Quyền (ấn chủ tướng) từ phía tây kéo về vùng cửa sông theo mũi tên nét đứt; hạm đội Nam Hán từ biển phía đông tiến vào. Đạo quân nào có mũi tên thì đi theo đầu mũi tên của mình.
 - Khung nhìn: [106,55; 20,68] đến [107,08; 21,00].
 - Chắc chắn: thứ tự sự việc, tên người, đường vào là sông Bạch Đằng. Ước đoán: mọi vị trí và hướng trên bản đồ.
-- Chọn khi: hỏi chung về trận Bạch Đằng năm 938, nguyên do, Kiều Công Tiễn, quân Nam Hán sang, Hoằng Tháo, Tiêu Ích can vua Nam Hán.
+- Chọn khi: hỏi chung về trận Bạch Đằng năm 938, nguyên do, Kiều Công Tiễn cầu cứu Nam Hán, quân Nam Hán sang, Hoằng Tháo, Tiêu Ích can vua Nam Hán.
 - Nguồn: Tư trị thông giám q.281; Toàn thư, Ngoại kỷ q.5; Việt sử lược q.thượng; Tân Ngũ đại sử q.65.
 
 ### 2. Cắm cọc ở cửa biển (`cam-coc`)

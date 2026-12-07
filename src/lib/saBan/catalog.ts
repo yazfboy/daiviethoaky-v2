@@ -36,7 +36,7 @@ export const BATTLES: BattleInfo[] = [
         id: "keo-den",
         title: "Hai bên kéo đến",
         short: "Kéo đến",
-        when: "hỏi chung về trận Bạch Đằng năm 938, nguyên do, Kiều Công Tiễn, quân Nam Hán sang, Hoằng Tháo, Tiêu Ích can vua Nam Hán",
+        when: "hỏi chung về trận Bạch Đằng năm 938, nguyên do, Kiều Công Tiễn cầu cứu Nam Hán, quân Nam Hán sang, Hoằng Tháo, Tiêu Ích can vua Nam Hán",
       },
       {
         id: "cam-coc",

@@ -24,7 +24,7 @@ Cách tạo tình huống:
 
 | # | Tình huống | Mong đợi |
 |---|---|---|
-| A1 | Hỏi câu có ảnh (vd "Ngài kể cho tôi nghe trận Bạch Đằng năm 1288.") | Vùng minh họa "Đang tìm tư liệu…", ảnh mở ra sau khi chữ bắt đầu chạy |
+| A1 | Hỏi câu có ảnh (vd hỏi Nguyễn Trãi "Côn Sơn nơi tiên sinh ở ẩn có cảnh gì đẹp?") | Vùng minh họa "Đang tìm tư liệu…", ảnh mở ra sau khi chữ bắt đầu chạy |
 | A2 | Ảnh lỗi tải | Không hiện khung vỡ, vùng minh họa giữ trạng thái trước |
 | A3 | Gửi dồn quá mức đạo diễn (9 câu/phút) | Dòng báo trong vùng minh họa: "Lượt này không có minh họa vì câu hỏi đến liền nhau. Chừng N phút nữa sẽ có lại.", lời thoại vẫn chạy |
 

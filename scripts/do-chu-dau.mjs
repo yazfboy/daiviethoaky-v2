@@ -1,7 +1,9 @@
 // Đo thời gian ra chữ đầu khi TẮT và khi BẬT minh họa, trên cùng một server đang chạy.
 //
 // Chạy: npm run build && npm start   (cửa sổ khác)   →   npm run do:chu-dau
-// Biến: BASE_URL (mặc định http://localhost:3000) · BASE_URL_OFF (tùy chọn cho chế độ tranh: server chạy với PAINTING_ENABLED=false)
+// Biến: BASE_URL (mặc định http://localhost:3000)
+//       BASE_URL_OFF (tùy chọn). Chế độ tranh: server chạy với PAINTING_ENABLED=false. Chế độ anh: server chạy bản cũ
+//       để so với bản mới trong cùng một lần đo (AC9 Phase 8), cả hai chạy đủ luồng trình duyệt.
 //       DO_CHU_DAU_LAN (số lần mỗi câu, mặc định 10)
 //       DO_CHU_DAU_CHE_DO = anh (mặc định, AC3 Phase 3) | tranh (AC4 Phase 5). Chế độ video (Phase 4) đã gỡ ở Phase 8.
 //
@@ -11,7 +13,8 @@
 //   không nghiêng về một phía.
 //   - Chế độ anh: /api/chat cùng lúc với /api/director.
 // - Chữ đầu = từ lúc gửi /api/chat tới khi nhận dòng "delta" đầu tiên (đo qua HTTP, gồm cả server).
-// - Kết quả: chế độ anh ghi eval/do-chu-dau.md; chế độ tranh ghi eval/do-chu-dau-tranh.md.
+// - Kết quả: chế độ anh ghi eval/do-chu-dau.md; chế độ tranh ghi eval/do-chu-dau-tranh.md; so hai bản ghi
+//   eval/do-chu-dau-hai-ban.md.
 
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -22,6 +25,10 @@ const ROUNDS = Number(process.env.DO_CHU_DAU_LAN) || 10;
 const PAUSE_MS = 1500;
 const RAW_MODE = (process.env.DO_CHU_DAU_CHE_DO || "anh").trim().toLowerCase();
 const PAINTING = RAW_MODE === "tranh" || RAW_MODE === "painting";
+/** So bản cũ (BASE_URL_OFF) với bản mới (BASE_URL). */
+const COMPARE = !PAINTING && BASE_OFF !== "";
+const OFF = COMPARE ? "bản cũ" : "TẮT";
+const ON = COMPARE ? "bản mới" : "BẬT";
 
 const QUESTIONS = PAINTING
   ? [
@@ -81,7 +88,7 @@ async function timeDirector(q, baseUrl = BASE) {
     const data = await res.json();
     return {
       ms: performance.now() - t0,
-      shot: data?.shot?.kind === "image" ? data.shot.mediaId : "none",
+      shot: data?.shot?.kind === "image" ? data.shot.mediaId : data?.shot?.kind === "sa-ban" ? `sa bàn ${data.shot.battle}/${data.shot.stage}` : "none",
       paintingBrief: data?.painting ?? null,
     };
   } catch (e) {
@@ -104,27 +111,25 @@ async function timePainting(q, brief, baseUrl = BASE) {
   }
 }
 
+/** Luồng trình duyệt: gửi /api/chat, chờ chữ đầu tối đa 1,5 s rồi gọi /api/director, /api/painting (chế độ tranh, nếu có đề bài). */
+async function browserFlow(q, target) {
+  const t0 = performance.now();
+  let first;
+  const firstDelta = new Promise((resolve) => (first = resolve));
+  const flow = (async () => {
+    await Promise.race([firstDelta, sleep(1500)]);
+    const director = await timeDirector(q, target);
+    if (!PAINTING || !director.paintingBrief) return { director, painting: null };
+    const p = await timePainting(q, director.paintingBrief, target);
+    return { director, painting: { ...p, ms: performance.now() - t0 } };
+  })();
+  const [chat, f] = await Promise.all([timeChat(q, () => first(), target), flow]);
+  return { ...chat, ...f };
+}
+
 async function runOnce(q, mode) {
-  if (PAINTING) {
-    // Chế độ tranh (AC4): nếu có BASE_URL_OFF (server chạy với PAINTING_ENABLED=false), cả hai phía chạy đúng luồng
-    // trình duyệt (chờ chữ đầu tối đa 1,5 s rồi gọi /api/director → /api/painting nếu có). Không có BASE_URL_OFF thì
-    // lượt TẮT chỉ gọi /api/chat.
-    if (mode === "tắt" && !BASE_OFF) return { mode, ...(await timeChat(q)) };
-    const target = mode === "tắt" ? BASE_OFF : BASE;
-    const t0 = performance.now();
-    let first;
-    const firstDelta = new Promise((resolve) => (first = resolve));
-    const flow = (async () => {
-      await Promise.race([firstDelta, sleep(1500)]);
-      const director = await timeDirector(q, target);
-      if (!director.paintingBrief) return { director, painting: null };
-      const p = await timePainting(q, director.paintingBrief, target);
-      return { director, painting: { ...p, ms: performance.now() - t0 } };
-    })();
-    const [chat, f] = await Promise.all([timeChat(q, () => first(), target), flow]);
-    return { mode, ...chat, ...f };
-  }
-  if (mode === "tắt") return { mode, ...(await timeChat(q)) };
+  if (mode === "tắt" && !BASE_OFF) return { mode, ...(await timeChat(q)) };
+  if (PAINTING || COMPARE) return { mode, ...(await browserFlow(q, mode === "tắt" ? BASE_OFF : BASE)) };
   const [chat, director] = await Promise.all([timeChat(q), timeDirector(q)]);
   return { mode, ...chat, director };
 }
@@ -138,7 +143,7 @@ const sec = (ms) => (ms === null || ms === undefined ? "–" : `${(ms / 1000).to
 
 const rows = [];
 console.log(
-  `Đo chữ đầu tại ${BASE}${BASE_OFF ? ` (TẮT: ${BASE_OFF})` : ""}: ${QUESTIONS.length} câu × ${ROUNDS} vòng × (tắt + bật ${PAINTING ? "tranh AI" : "đạo diễn"})`,
+  `Đo chữ đầu tại ${BASE}${BASE_OFF ? ` (${OFF}: ${BASE_OFF})` : ""}: ${QUESTIONS.length} câu × ${ROUNDS} vòng × (${COMPARE ? "bản cũ + bản mới" : `tắt + bật ${PAINTING ? "tranh AI" : "đạo diễn"}`})`,
 );
 const startedAt = new Date();
 for (let round = 1; round <= ROUNDS; round++) {
@@ -148,7 +153,7 @@ for (let round = 1; round <= ROUNDS; round++) {
       const r = await runOnce(q, mode);
       rows.push({ q, round, ...r });
       console.log(
-        `[${round}] ${q.characterId.padEnd(14)} ${mode}  chữ đầu ${sec(r.ttft).padStart(7)}${r.error ? `  LỖI ${r.error}` : ""}${r.director ? `  đạo diễn ${sec(r.director.ms)} → ${r.director.shot}` : ""}${r.painting ? `  tranh ${sec(r.painting.ms)} → ${r.painting.painting}` : ""}`,
+        `[${round}] ${q.characterId.padEnd(14)} ${mode === "tắt" ? OFF : ON}  chữ đầu ${sec(r.ttft).padStart(7)}${r.error ? `  LỖI ${r.error}` : ""}${r.director ? `  đạo diễn ${sec(r.director.ms)} → ${r.director.shot}` : ""}${r.painting ? `  tranh ${sec(r.painting.ms)} → ${r.painting.painting}` : ""}`,
       );
       await sleep(PAUSE_MS);
     }
@@ -166,6 +171,11 @@ if (PAINTING) {
       ? "- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau sang hai server trên cùng máy — TẮT (`PAINTING_ENABLED=false`) và BẬT (`PAINTING_ENABLED=true`), cả hai đều chạy đủ luồng trình duyệt (`/api/chat`, chờ chữ đầu tối đa 1,5 s → `/api/director` → `/api/painting` nếu có). Thứ tự đảo nhau mỗi vòng."
       : "- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau — TẮT (chỉ gọi `/api/chat`) và BẬT (luồng trình duyệt: `/api/chat`, chờ chữ đầu tối đa 1,5 s → `/api/director` → `/api/painting`). Thứ tự đảo nhau mỗi vòng.",
   );
+} else if (COMPARE) {
+  lines.push("# Đo thời gian ra chữ đầu: bản cũ và bản mới, cùng một lần đo (AC9, Phase 8)");
+  lines.push("");
+  lines.push(`- Chạy lúc: ${startedAt.toISOString()} · bản mới: \`${BASE}\` · bản cũ: \`${BASE_OFF}\` (cả hai là bản build production, cùng máy, cùng khóa Gemini) · ${ROUNDS} vòng mỗi câu`);
+  lines.push("- Cách đo: mỗi vòng gửi mỗi câu hai lần liền nhau, một lần tới bản cũ, một lần tới bản mới, cả hai chạy đủ luồng trình duyệt (`/api/chat`, chờ chữ đầu tối đa 1,5 s rồi gọi `/api/director`). Thứ tự đảo nhau mỗi vòng. Chữ đầu tính từ lúc gửi `/api/chat` tới khi nhận dòng delta đầu tiên, đo qua HTTP.");
 } else {
   lines.push("# Đo thời gian ra chữ đầu: tắt và bật AI Đạo diễn (AC3, Phase 3)");
   lines.push("");
@@ -174,7 +184,7 @@ if (PAINTING) {
   lines.push("- Số đo TẮT là số đo Phase 2 (cùng câu hỏi, cùng điều kiện). Tham khảo thêm: bảng eval Phase 2 (`eval/ket-qua.md`) đo trong tiến trình, trung vị 1,00–1,16 s.");
 }
 lines.push("");
-lines.push("| Câu hỏi | Trung vị TẮT | Trung vị BẬT | p90 TẮT | p90 BẬT | Chậm nhất TẮT | Chậm nhất BẬT | Lần lỗi (tắt/bật) |");
+lines.push(`| Câu hỏi | Trung vị ${OFF} | Trung vị ${ON} | p90 ${OFF} | p90 ${ON} | Chậm nhất ${OFF} | Chậm nhất ${ON} | Lần lỗi (${COMPARE ? "cũ/mới" : "tắt/bật"}) |`);
 lines.push("|---|---|---|---|---|---|---|---|");
 for (const q of QUESTIONS) {
   const off = ok("tắt", q);
@@ -189,10 +199,15 @@ const onAll = ok("bật");
 lines.push(
   `| **Tất cả** | **${sec(quantile(offAll, 0.5))}** | **${sec(quantile(onAll, 0.5))}** | ${sec(quantile(offAll, 0.9))} | ${sec(quantile(onAll, 0.9))} | ${sec(quantile(offAll, 1))} | ${sec(quantile(onAll, 1))} | ${rows.filter((r) => r.mode === "tắt" && r.error).length}/${rows.filter((r) => r.mode === "bật" && r.error).length} |`,
 );
-const dirs = rows.filter((r) => r.director).map((r) => r.director);
-const dirMs = dirs.map((d) => d.ms);
 lines.push("");
-lines.push(`- Đạo diễn (lượt BẬT): trung vị ${sec(quantile(dirMs, 0.5))}, chậm nhất ${sec(quantile(dirMs, 1))}; có ảnh ${dirs.filter((d) => d.shot !== "none" && !String(d.shot).startsWith("lỗi")).length}/${dirs.length} lượt.`);
+for (const m of COMPARE ? ["tắt", "bật"] : ["bật"]) {
+  const dirs = rows.filter((r) => r.mode === m && r.director).map((r) => r.director);
+  const dirMs = dirs.map((d) => d.ms);
+  const has = (test) => dirs.filter((d) => test(String(d.shot))).length;
+  lines.push(
+    `- Đạo diễn (${m === "tắt" ? OFF : ON}): trung vị ${sec(quantile(dirMs, 0.5))}, p90 ${sec(quantile(dirMs, 0.9))}, chậm nhất ${sec(quantile(dirMs, 1))}; ${dirs.length} lượt: ${has((x) => x.startsWith("sa bàn"))} sa bàn, ${has((x) => x !== "none" && !x.startsWith("lỗi") && !x.startsWith("sa bàn"))} ảnh.`,
+  );
+}
 if (PAINTING) {
   const pts = rows.filter((r) => r.painting).map((r) => r.painting);
   const ptMs = pts.map((p) => p.ms);
@@ -201,7 +216,7 @@ if (PAINTING) {
   );
 }
 const diff = quantile(onAll, 0.5) - quantile(offAll, 0.5);
-lines.push(`- Chênh trung vị BẬT − TẮT: ${(diff / 1000).toFixed(2)} s (ngưỡng AC4 Phase 5: ≤ 0,10 s).`);
+lines.push(`- Chênh trung vị ${ON} − ${OFF}: ${(diff / 1000).toFixed(2)} s (ngưỡng ${COMPARE ? "AC9 Phase 8" : "AC4 Phase 5"}: ≤ 0,10 s).`);
 lines.push("");
 lines.push("## Từng lần đo");
 lines.push("");
@@ -209,10 +224,10 @@ lines.push(`| Vòng | Nhân vật | Chế độ | Chữ đầu | Cả lời đá
 lines.push(`|---|---|---|---|---|---|${PAINTING ? "---|" : ""}---|`);
 for (const r of rows) {
   const painting = PAINTING ? ` ${r.painting ? `${sec(r.painting.ms)} → ${r.painting.painting}` : "–"} |` : "";
-  lines.push(`| ${r.round} | ${r.q.characterId} | ${r.mode} | ${sec(r.ttft)} | ${sec(r.total)} | ${r.director ? `${sec(r.director.ms)} → ${r.director.shot}` : "–"} |${painting} ${r.error ?? ""} |`);
+  lines.push(`| ${r.round} | ${r.q.characterId} | ${COMPARE ? (r.mode === "tắt" ? OFF : ON) : r.mode} | ${sec(r.ttft)} | ${sec(r.total)} | ${r.director ? `${sec(r.director.ms)} → ${r.director.shot}` : "–"} |${painting} ${r.error ?? ""} |`);
 }
 lines.push("");
-const out = path.resolve(import.meta.dirname, "..", "eval", PAINTING ? "do-chu-dau-tranh.md" : "do-chu-dau.md");
+const out = path.resolve(import.meta.dirname, "..", "eval", PAINTING ? "do-chu-dau-tranh.md" : COMPARE ? "do-chu-dau-hai-ban.md" : "do-chu-dau.md");
 writeFileSync(out, lines.join("\n"), "utf8");
-console.log(`\nTrung vị chữ đầu: TẮT ${sec(quantile(offAll, 0.5))} · BẬT ${sec(quantile(onAll, 0.5))} · chênh ${(diff / 1000).toFixed(2)} s`);
+console.log(`\nTrung vị chữ đầu: ${OFF} ${sec(quantile(offAll, 0.5))} · ${ON} ${sec(quantile(onAll, 0.5))} · chênh ${(diff / 1000).toFixed(2)} s`);
 console.log(`Bảng kết quả: ${path.relative(process.cwd(), out)}`);

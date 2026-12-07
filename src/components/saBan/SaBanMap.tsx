@@ -823,7 +823,7 @@ function UnitMark({
   return (
     <m.g
       initial={{ opacity: 0 }}
-      animate={{ opacity: 1, transition: { duration: 0.35, delay: reduce ? 0 : appearAt } }}
+      animate={{ opacity: 1, transition: { duration: reduce ? 0 : 0.35, delay: reduce ? 0 : appearAt } }}
       exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.3 } }}
     >
       <g ref={fadeRef} opacity={fade.get()}>
@@ -841,7 +841,7 @@ function UnitMark({
               <UnitShape kind={unit.kind} tone={tone} />
             </m.g>
             {unit.state === "tan" && (
-              <m.g initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, delay: doneAt }}>
+              <m.g initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : 0.3, delay: reduce ? 0 : doneAt }}>
                 <Slash kind={unit.kind} />
               </m.g>
             )}
