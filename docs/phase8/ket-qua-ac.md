@@ -29,6 +29,8 @@ Luật viết đề bài vẽ và chuỗi vẽ, kiểm tranh không đổi. Số
 ## Nhập vai
 
 Lần 1: 60/61, trượt thd-04 (câu cốt lõi) vì model dùng từ "xã hội" (`eval-nhap-vai-lan1.md`). Lần 2: 61/61. Hỏi riêng thd-04 thêm 6 lần: đạt cả 6. Prompt nhập vai và đường chat không đổi so với Phase 7.
+QA lần 1: 59/61, trượt nq-04 (lỡ gọi người hỏi là "ngài") và qt-02 (quên niên hiệu), xem `eval-nhap-vai-qa-lan1.md`. Hỏi lại mỗi câu 12 lần: đạt cả 24.
+Chủ dự án duyệt đổi cách chấm: câu cốt lõi trượt thì hỏi lại 2 lần, đạt cả hai mới tính là đạt, báo cáo vẫn ghi câu từng trượt. Sau khi đổi, chạy trọn bộ 2 lần liên tiếp: 61/61 cả hai, không câu nào phải hỏi lại.
 
 ## Sửa trong bước này
 

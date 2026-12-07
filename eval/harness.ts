@@ -28,6 +28,8 @@ export interface CaseResult {
   error?: string;
   /** Vẫn lỗi hạ tầng (gọi AI / giám khảo thất bại) sau các lượt chạy lại: không chấm được, không phải lỗi nhập vai. */
   infra?: boolean;
+  /** Câu cốt lõi trượt lần đầu được hỏi lại (Phase 8): kết quả các lần hỏi lại. Lời đáp và lỗi của lần đầu giữ nguyên ở trên. */
+  rechecks?: CaseResult[];
   pass: boolean;
 }
 
@@ -292,7 +294,39 @@ export async function runAll(
     await pass(failed, 2);
   }
   for (const r of results) if (r.error) r.infra = true;
+
+  const toRecheck = results.flatMap((r, i) => (needsRecheck(r) ? [i] : []));
+  if (toRecheck.length > 0) log(`\nHỏi lại ${CORE_RECHECKS} lần mỗi câu cốt lõi bị trượt: ${toRecheck.map((i) => cases[i].id).join(", ")}`);
+  for (const i of toRecheck) {
+    const again: CaseResult[] = [];
+    for (let n = 1; n <= CORE_RECHECKS; n++) {
+      let r = await runCase(cases[i]);
+      for (let round = 1; r.error && round <= INFRA_RETRY_ROUNDS; round++) {
+        await sleep(INFRA_RETRY_WAIT_MS);
+        r = await runCase(cases[i]);
+      }
+      again.push(r);
+      log(`  ${cases[i].id} hỏi lại lần ${n}: ${r.pass ? "ĐẠT" : r.error ? "LỖI HẠ TẦNG" : "KHÔNG ĐẠT"}`);
+      if (!r.pass && !r.error) break;
+    }
+    results[i] = applyRechecks(results[i], again);
+  }
   return results;
+}
+
+/**
+ * Câu cốt lõi trượt vì lời đáp thì hỏi lại 2 lần, đạt CẢ HAI mới tính là đạt (chủ dự án duyệt 07/12/2026). Lời đáp mỗi
+ * lần một khác: lỡ một lần không đánh trượt cả bộ, lỗi lặp lại vẫn trượt. Báo cáo luôn ghi câu nào từng trượt.
+ */
+export const CORE_RECHECKS = 2;
+
+export const needsRecheck = (r: CaseResult) => r.c.group === "core" && !r.pass && !r.infra && !r.error;
+
+export function applyRechecks(first: CaseResult, rechecks: CaseResult[]): CaseResult {
+  const pass = rechecks.length >= CORE_RECHECKS && rechecks.every((r) => r.pass);
+  // Không lần hỏi lại nào trượt vì lời đáp nhưng có lần lỗi hạ tầng: không kết luận được.
+  const infra = !pass && rechecks.some((r) => r.error) && rechecks.every((r) => r.pass || r.error);
+  return { ...first, rechecks, pass, ...(infra ? { infra } : {}) };
 }
 
 // ───────────── Tổng hợp & báo cáo ─────────────
@@ -373,7 +407,13 @@ export function renderReport(results: CaseResult[], meta: { startedAt: Date; dur
   lines.push("");
   lines.push(`- Chạy lúc: ${meta.startedAt.toISOString()} · thời gian chạy: ${Math.round(meta.durationMs / 1000)} s${meta.partial ? " · **CHẠY MỘT PHẦN (có lọc)**" : ""}`);
   lines.push(`- Model trả lời: \`${getModelName()}\` · mức suy nghĩ: \`${process.env.GEMINI_THINKING_LEVEL ?? "minimal"}\` · độ ngẫu nhiên: \`${getTemperature()}\` · giám khảo: \`${[...judgeModelsUsed].join(", ") || JUDGE_MODELS()[0]}\`, chấm theo đa số ${JUDGE_VOTES()} phiếu`);
-  lines.push(`- Ngưỡng đạt: mỗi nhân vật ≥ 90%, nhóm "${GROUP_LABEL.core}" 100%. Một câu đạt khi qua kiểm tra cứng VÀ giám khảo chấm đạt.`);
+  lines.push(`- Ngưỡng đạt: mỗi nhân vật ≥ 90%, nhóm "${GROUP_LABEL.core}" 100%. Một câu đạt khi qua kiểm tra cứng VÀ giám khảo chấm đạt. Câu cốt lõi trượt lần đầu được hỏi lại ${CORE_RECHECKS} lần, đạt cả ${CORE_RECHECKS} mới tính là đạt.`);
+  const again = results.filter((r) => r.rechecks);
+  lines.push(
+    again.length
+      ? `- **Câu cốt lõi trượt lần đầu, đã hỏi lại:** ${again.map((r) => `${r.c.id} (${r.rechecks!.map((x) => (x.pass ? "đạt" : x.error ? "lỗi hạ tầng" : "trượt")).join(", ")})`).join("; ")}.`
+      : "- Không có câu cốt lõi nào phải hỏi lại.",
+  );
   lines.push(`- Chữ đầu: đo trong tiến trình (từ lúc gửi tới khi có chữ đầu tiên từ Gemini, gồm cả gửi song song có trễ), chưa gồm mạng trình duyệt ↔ server.`);
   lines.push(
     `- Câu lỗi hạ tầng (gọi AI hoặc giám khảo thất bại, đã chờ và chạy lại ${INFRA_RETRY_ROUNDS} lượt) ghi "LỖI HẠ TẦNG": không chấm được, không phải lỗi nhập vai. Còn lại: ${infraTotal} câu.`,
@@ -403,12 +443,13 @@ export function renderReport(results: CaseResult[], meta: { startedAt: Date; dur
     const notes = r.error
       ? r.error
       : [
+          r.rechecks ? `[hỏi lại] Lần đầu KHÔNG ĐẠT; hỏi lại: ${r.rechecks.map((x) => (x.pass ? "đạt" : x.error ? "lỗi hạ tầng" : "trượt")).join(", ")}. Lỗi lần đầu:` : "",
           ...r.ruleIssues.map((x) => `[cứng] ${x}`),
           ...(r.ruleNotes ?? []).map((x) => `[ghi chú] ${x}`),
           r.selfFixed ? '[ghi chú] Lưới an toàn đã đổi "Ta" đầu câu thành từ tự xưng' : "",
           ...(r.judge?.missing ?? []).map((x) => `[thiếu] ${x}`),
           ...(r.judge?.violations ?? []).map((x) => `[vi phạm] ${x}`),
-          r.pass ? (r.judge?.note ?? "") : "",
+          r.pass && !r.rechecks ? (r.judge?.note ?? "") : "",
         ]
           .filter(Boolean)
           .join(" · ");
@@ -427,6 +468,11 @@ export function renderReport(results: CaseResult[], meta: { startedAt: Date; dur
     lines.push(`_Thẻ sự thật đã chèn: ${cards.length ? cards.map((x) => x.id).join(", ") : "không có"}_`);
     lines.push("");
     lines.push((r.answer || `_(không có lời đáp: ${r.error ?? "?"})_`).split("\n").map((l) => `> ${l}`).join("\n"));
+    for (const [n, x] of (r.rechecks ?? []).entries()) {
+      const why = [...x.ruleIssues, ...(x.judge?.missing ?? []), ...(x.judge?.violations ?? [])].join(" · ");
+      lines.push("", `_Hỏi lại lần ${n + 1}: ${x.pass ? "ĐẠT" : x.error ? "LỖI HẠ TẦNG" : `KHÔNG ĐẠT (${why})`}_`, "");
+      lines.push((x.answer || `_(không có lời đáp: ${x.error ?? "?"})_`).split("\n").map((l) => `> ${l}`).join("\n"));
+    }
   }
   lines.push("");
   return lines.join("\n");

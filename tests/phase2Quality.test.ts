@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { canChi, overallVerdict, summarize, type CaseResult } from "../eval/harness";
+import { applyRechecks, canChi, needsRecheck, overallVerdict, summarize, type CaseResult } from "../eval/harness";
 import type { EvalCase } from "../eval/cases";
 import { DEFAULT_TEMPERATURE, getTemperature } from "@/lib/server/gemini";
 import { cleanModelText } from "@/lib/text";
@@ -82,6 +82,22 @@ describe("overallVerdict tách lỗi hạ tầng khỏi lỗi nhập vai", () =>
   });
   it("KHÔNG KẾT LUẬN ĐƯỢC khi chỉ trượt vì lỗi hạ tầng", () => {
     expect(overallVerdict(summarize([...base, mk("core", "core", "infra")]))).toBe("KHÔNG KẾT LUẬN ĐƯỢC");
+  });
+  it("chỉ câu cốt lõi trượt vì lời đáp mới được hỏi lại", () => {
+    expect(needsRecheck(mk("core", "core", "fail"))).toBe(true);
+    expect(needsRecheck(mk("core", "core", "pass"))).toBe(false);
+    expect(needsRecheck(mk("core", "core", "infra"))).toBe(false);
+    expect(needsRecheck(mk("x", "later", "fail"))).toBe(false);
+  });
+  it("hỏi lại: đạt cả hai lần mới tính là đạt", () => {
+    const verdict = (...again: ("pass" | "fail" | "infra")[]) =>
+      overallVerdict(summarize([...base, applyRechecks(mk("core", "core", "fail"), again.map((x) => mk("core", "core", x)))]));
+    expect(verdict("pass", "pass")).toBe("ĐẠT");
+    expect(verdict("pass")).toBe("CHƯA ĐẠT");
+    expect(verdict("fail")).toBe("CHƯA ĐẠT");
+    expect(verdict("pass", "fail")).toBe("CHƯA ĐẠT");
+    expect(verdict("infra", "fail")).toBe("CHƯA ĐẠT");
+    expect(verdict("pass", "infra")).toBe("KHÔNG KẾT LUẬN ĐƯỢC");
   });
 });
 
