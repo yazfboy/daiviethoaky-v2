@@ -59,9 +59,10 @@ export function SaBanDesktop({ turn, battle, stage, onStage, onOpenLarge, seekin
       aria-label={`Sa bàn ${info.name}`}
       aria-keyshortcuts="ArrowLeft ArrowRight"
       onKeyDown={nav.onKeyDown}
-      className="flex min-h-0 flex-1 flex-col"
+      // Màn thấp (điện thoại xoay ngang): bản đồ cao cố định, cả khung cuộn được để còn bấm tới hàng nút.
+      className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:overflow-y-auto"
     >
-      <div className="relative min-h-48 flex-1 border-b border-line">
+      <div className="relative min-h-48 flex-1 border-b border-line [@media(max-height:500px)]:flex-none">
         <MapArea
           data={data}
           failed={failed}
@@ -89,7 +90,7 @@ export function SaBanDesktop({ turn, battle, stage, onStage, onOpenLarge, seekin
           </button>
         </div>
       </div>
-      <ScrollCue className="max-h-[34dvh] min-h-0 shrink overflow-y-auto border-t border-line px-4 py-3">
+      <ScrollCue className="max-h-[34dvh] min-h-0 shrink overflow-y-auto border-t border-line px-4 py-3 [@media(max-height:500px)]:max-h-none [@media(max-height:500px)]:shrink-0">
         {earlier && !seekingText && <p className="mb-1.5 text-xs text-ink-faint italic">Sa bàn này đi kèm một câu hỏi trước</p>}
         {st && data && (
           <>
@@ -200,8 +201,6 @@ export function SaBanMobile({
           <div id={legendId} className="absolute inset-0 z-10 bg-scroll">
             <ScrollCue className="h-full overflow-y-auto px-4 py-3">
               <p className="text-sm leading-relaxed text-ink">
-                {/* Chừa chỗ cho nút thu gọn ở góc phải: mấy dòng đầu chạy vòng qua, không chui dưới nút. */}
-                <span aria-hidden className="float-right ml-2 h-8 w-6" />
                 <span className="font-semibold text-cinnabar">{nav.cur.title}.</span> <span className="text-ink-soft">{st.time}.</span>{" "}
                 {st.summary}
               </p>
@@ -214,21 +213,21 @@ export function SaBanMobile({
             </ScrollCue>
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            setLegendOpen(false);
-            onCollapsed(true);
-          }}
-          aria-label="Thu gọn sa bàn"
-          className="absolute top-0 right-0 z-20 grid h-11 w-11 place-items-center"
-        >
-          <span aria-hidden className="grid h-7 w-7 place-items-center rounded border border-line bg-scroll/95 text-cinnabar">
-            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" focusable="false">
-              <path d="M3.5 10.5 8 6l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-        </button>
+        {/* Đang đọc chú giải thì cất nút thu gọn, để chữ cuộn lên không chui dưới nút. */}
+        {!legendOpen && (
+          <button
+            type="button"
+            onClick={() => onCollapsed(true)}
+            aria-label="Thu gọn sa bàn"
+            className="absolute top-0 right-0 z-20 grid h-11 w-11 place-items-center"
+          >
+            <span aria-hidden className="grid h-7 w-7 place-items-center rounded border border-line bg-scroll/95 text-cinnabar">
+              <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" focusable="false">
+                <path d="M3.5 10.5 8 6l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+          </button>
+        )}
       </div>
       <div className="flex h-11 items-center gap-0.5 border-t border-line/70 pr-1">
         <StepButton dir={-1} compact disabled={nav.idx === 0} onClick={() => nav.step(-1)} />

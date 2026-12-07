@@ -10,7 +10,7 @@ import {
   useTransform,
   type MotionValue,
 } from "motion/react";
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   BANK,
   Footprint,
@@ -43,7 +43,17 @@ import {
   type Pt,
   type Track,
 } from "@/lib/saBan/geometry";
-import { frameBar, frameOf, layoutStage, northAt, pastEdge, stageArrows, stageCamera, type Measure } from "@/lib/saBan/layout";
+import {
+  frameBar,
+  frameOf,
+  layoutStage,
+  northAt,
+  pastEdge,
+  stageArrows,
+  stageCamera,
+  type Measure,
+  type TextStyle,
+} from "@/lib/saBan/layout";
 import type { BaseMap, BattleData, Mark, Move, Place, SideTone, Unit } from "@/lib/saBan/types";
 
 // Bản đồ sa bàn động (Phase 8). Nền vẽ bằng SVG trong một nhóm có phép biến đổi (lia, phóng) chạy bằng motion value,
@@ -77,6 +87,22 @@ function textWidth(text: string, font: string, px: number): number {
   measureCtx.font = font;
   return measureCtx.measureText(text).width;
 }
+
+/** Câu mẫu có cả chữ thường lẫn chữ có dấu: hai phần của Literata nằm ở hai file font, tải xong không cùng lúc. */
+const SAMPLE = "Thủy quân Nguyễn Huệ ở Đống Đa";
+const mapFont = (family: string, px: number, style: TextStyle) =>
+  `${style === "nuoc" ? "italic " : ""}${px}px ${style === "tuong" ? `"Hina Mincho", ${family}` : family}`;
+const sampleWidth = (family: string) =>
+  (["quan", "tuong", "nuoc"] as const).map((s) => textWidth(SAMPLE, mapFont(family, 12, s), 12)).join("|");
+
+/**
+ * Chỗ và độ đậm của chữ đổi bằng CSS transition, không qua `m`: bộ chuyển động (LazyMotion) tải trễ, chữ xếp lại trước
+ * lúc đó thì `m` với initial={false} sẽ giữ chỗ cũ.
+ */
+const textAt = (x: number, y: number, seconds: number): CSSProperties => ({
+  transform: `translate(${f2(x)}px, ${f2(y)}px)`,
+  transition: seconds > 0 ? `transform ${seconds}s cubic-bezier(${CAM_EASE.join(", ")})` : "none",
+});
 
 /** Gán một motion value vào thuộc tính SVG, không qua React render. */
 function useAttr<T extends string | number>(ref: React.RefObject<SVGElement | null>, name: string, mv: MotionValue<T>) {
@@ -119,13 +145,16 @@ export interface SaBanMapProps {
 
 export const SaBanMap = memo(function SaBanMap(props: SaBanMapProps) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [size, setSize] = useState({ w: 0, h: 0, family: "" });
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
     const read = () => {
       const r = el.getBoundingClientRect();
-      setSize((s) => (Math.abs(s.w - r.width) < 0.5 && Math.abs(s.h - r.height) < 0.5 ? s : { w: r.width, h: r.height }));
+      const { fontFamily: family } = getComputedStyle(el);
+      setSize((s) =>
+        Math.abs(s.w - r.width) < 0.5 && Math.abs(s.h - r.height) < 0.5 && s.family === family ? s : { w: r.width, h: r.height, family },
+      );
     };
     read();
     const ro = new ResizeObserver(read);
@@ -133,9 +162,9 @@ export const SaBanMap = memo(function SaBanMap(props: SaBanMapProps) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={boxRef} className="absolute inset-0 overflow-hidden" style={{ background: PAPER }}>
+    <div ref={boxRef} className="absolute inset-0 overflow-hidden font-serif" style={{ background: PAPER }}>
       {/* Khung bị ẩn (display: none) có cỡ 0: không vẽ, không chạy hoạt ảnh. */}
-      {size.w > 1 && size.h > 1 && <Scene {...props} w={size.w} h={size.h} />}
+      {size.w > 1 && size.h > 1 && <Scene {...props} {...size} />}
       <span className="pointer-events-none absolute top-2 left-2 rounded-sm bg-[#efe4cc]/90 px-1.5 py-0.5 text-[12px] leading-tight text-ink-soft">
         Sơ đồ gần đúng
       </span>
@@ -143,14 +172,24 @@ export const SaBanMap = memo(function SaBanMap(props: SaBanMapProps) {
   );
 });
 
-function Scene({ battle, base, stage, big = false, button = false, label, describedBy, w, h }: SaBanMapProps & { w: number; h: number }) {
+function Scene({
+  battle,
+  base,
+  stage,
+  big = false,
+  button = false,
+  label,
+  describedBy,
+  w,
+  h,
+  family,
+}: SaBanMapProps & { w: number; h: number; family: string }) {
   const reduce = useReducedMotion() ?? false;
   const frame = useMemo(() => frameOf(w, h, big, button), [w, h, big, button]);
   const S = frame.size;
   const si = Math.min(Math.max(stage, 0), battle.stages.length - 1);
   const st = battle.stages[si];
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const svgRef = useRef<SVGSVGElement>(null);
 
   // Cách vào giai đoạn, suy ra ngay lúc render khi số giai đoạn đổi (mẫu "state suy từ props" của React).
   const [entry, setEntry] = useState<{ stage: number; mode: Mode; from: number | null }>({ stage: si, mode: "open", from: null });
@@ -159,19 +198,22 @@ function Scene({ battle, base, stage, big = false, button = false, label, descri
   const from = entry.stage === si ? entry.from : entry.stage;
   const camS = from !== null && zoomRatio(battle.stages[from]?.camera ?? st.camera, st.camera) > FAR_ZOOM ? CAM_FAR_S : CAM_S;
 
-  // Font thật của SVG (Literata qua next/font) để đo chữ; đo lại khi font tải xong.
-  const [fontKey, setFontKey] = useState({ family: "Georgia, serif", ready: false });
-  useLayoutEffect(() => {
-    const family = svgRef.current ? getComputedStyle(svgRef.current).fontFamily : "Georgia, serif";
-    setFontKey((f) => (f.family === family ? f : { ...f, family }));
+  // Chữ đo bằng font thật của khung (Literata qua next/font). Trang tải thêm font thì đo lại câu mẫu; bề rộng đổi (trước
+  // đó đo bằng font dự phòng) thì xếp lại chữ.
+  const [sample, setSample] = useState(() => sampleWidth(family));
+  useEffect(() => {
+    const check = () => setSample(sampleWidth(family));
+    check();
+    const fonts = document.fonts;
+    if (!fonts) return;
     let live = true;
-    void document.fonts?.ready.then(() => {
-      if (live) setFontKey((f) => (f.ready ? f : { ...f, ready: true }));
-    });
+    void fonts.ready.then(() => live && check());
+    fonts.addEventListener("loadingdone", check);
     return () => {
       live = false;
+      fonts.removeEventListener("loadingdone", check);
     };
-  }, []);
+  }, [family]);
 
   const target = useMemo(() => stageCamera(base, st.camera, frame), [base, st.camera, frame]);
 
@@ -286,25 +328,20 @@ function Scene({ battle, base, stage, big = false, button = false, label, descri
   // Đặt chữ ở khung nhìn đích, tránh đè chữ khác, ký hiệu khác, mũi tên và các góc có chữ hay nút cố định.
   const bar = useMemo(() => frameBar(base, target.k, big), [base, target.k, big]);
   const layout = useMemo(() => {
-    const measure: Measure = (text, px, style) =>
-      textWidth(
-        text,
-        `${style === "nuoc" ? "italic " : ""}${px}px ${style === "tuong" ? `"Hina Mincho", ${fontKey.family}` : fontKey.family}`,
-        px,
-      );
+    const measure: Measure = (text, px, style) => textWidth(text, mapFont(family, px, style), px);
     return layoutStage({ battle, base, stage: st, frame, camera: target, arrows: arrows.map((a) => a.shape), barPx: bar.px, measure });
-  }, [battle, base, st, frame, target, arrows, bar, fontKey]);
+    // sample: font vừa tải thêm thì xếp lại.
+  }, [battle, base, st, frame, target, arrows, bar, family, sample]);
 
   return (
     <svg
-      ref={svgRef}
       width={w}
       height={h}
       viewBox={`0 0 ${f2(w)} ${f2(h)}`}
       role="img"
       aria-label={label}
       aria-describedby={describedBy}
-      className="block font-serif select-none"
+      className="block select-none"
     >
       <g ref={mapRef} transform={mapT.get()}>
         <BaseLayers base={base} battle={battle} />
@@ -809,7 +846,7 @@ function UnitMark({
               </m.g>
             )}
           </g>
-          <m.g initial={false} animate={{ x: off[0], y: off[1] }} transition={{ duration: reduce ? 0 : CAM_S, ease: CAM_EASE }}>
+          <g style={textAt(off[0], off[1], reduce ? 0 : CAM_S)}>
             <text
               fontSize={font}
               fill={color}
@@ -825,7 +862,7 @@ function UnitMark({
                 </tspan>
               ))}
             </text>
-          </m.g>
+          </g>
         </g>
       </g>
     </m.g>
@@ -858,12 +895,10 @@ function PlaceName({
   useAttr(ref, "transform", t);
   const water = kind === "song" || kind === "bien";
   return (
-    <m.g initial={false} animate={{ opacity: visible ? 1 : 0 }} transition={{ duration: reduce ? 0 : 0.4 }}>
+    <g style={{ opacity: visible ? 1 : 0, transition: reduce ? "none" : "opacity 0.4s" }}>
       <g ref={ref} transform={t.get()}>
-        <m.text
-          initial={false}
-          animate={{ x: off[0], y: off[1] + px * 0.35 }}
-          transition={{ duration: reduce || !visible ? 0 : 0.4 }}
+        <text
+          style={textAt(off[0], off[1] + px * 0.35, reduce || !visible ? 0 : 0.4)}
           textAnchor="middle"
           fontSize={kind === "old" ? px - 0.5 : px}
           fontStyle={water || kind === "old" ? "italic" : undefined}
@@ -875,9 +910,9 @@ function PlaceName({
           paintOrder="stroke"
         >
           {text}
-        </m.text>
+        </text>
       </g>
-    </m.g>
+    </g>
   );
 }
 
