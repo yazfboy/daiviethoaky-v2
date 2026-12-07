@@ -30,7 +30,8 @@ export function project(base: Pick<BaseMap, "bbox" | "size">, [lon, lat]: LonLat
 
 /**
  * Khung nhìn vừa hộp [tây, nam, đông, bắc] trong khung w×h px, chừa lề pad. Không lộ phần ngoài file nền khi còn
- * tránh được (đẩy khung vào trong; hộp vẫn nằm trọn trong khung vì khung luôn rộng hơn hộp).
+ * tránh được (đẩy khung vào trong; hộp vẫn nằm trọn trong khung vì khung luôn rộng hơn hộp). Nền hẹp hơn khung một
+ * chút (khung ngang của điện thoại) thì phóng thêm, tối đa 12%, cho kín khung: hộp lấn vào phần lề.
  */
 export function fitCamera(base: Pick<BaseMap, "bbox" | "size">, box: Box, w: number, h: number, pad: Pad): Camera {
   const [x0, y0] = project(base, [box[0], box[3]]);
@@ -39,16 +40,35 @@ export function fitCamera(base: Pick<BaseMap, "bbox" | "size">, box: Box, w: num
   const bh = Math.max(1e-6, y1 - y0);
   const aw = Math.max(1, w - pad.l - pad.r);
   const ah = Math.max(1, h - pad.t - pad.b);
-  const k = Math.min(aw / bw, ah / bh);
+  const [mw, mh] = base.size;
+  const fit = Math.min(aw / bw, ah / bh);
+  const cover = Math.max(w / mw, h / mh);
+  const k = cover > fit && cover <= fit * 1.12 ? cover : fit;
   // Tâm hộp rơi vào tâm vùng đã trừ lề.
   let cx = (x0 + x1) / 2 - (pad.l + aw / 2 - w / 2) / k;
   let cy = (y0 + y1) / 2 - (pad.t + ah / 2 - h / 2) / k;
-  const [mw, mh] = base.size;
   const hw = w / (2 * k);
   const hh = h / (2 * k);
   cx = 2 * hw >= mw ? mw / 2 : Math.min(Math.max(cx, hw), mw - hw);
   cy = 2 * hh >= mh ? mh / 2 : Math.min(Math.max(cy, hh), mh - hh);
   return { cx, cy, k };
+}
+
+/** Hai khung nhìn chênh nhau quá mức này thì phóng kiểu zoomBetween, lâu hơn một chút. */
+export const FAR_ZOOM = 3;
+
+/**
+ * Khung nhìn ở thời điểm t (0 tới 1) khi đi từ a tới b rất khác độ phóng: độ phóng đổi theo cấp số nhân, quanh một điểm
+ * đứng yên trên màn hình, nên mắt theo kịp chỗ đang phóng tới. (Lia và phóng đều thì bản đồ vụt qua rất nhanh.)
+ */
+export function zoomBetween(a: Camera, b: Camera, t: number): Camera {
+  if (Math.abs(b.k / a.k - 1) < 0.01) {
+    return { cx: a.cx + (b.cx - a.cx) * t, cy: a.cy + (b.cy - a.cy) * t, k: a.k + (b.k - a.k) * t };
+  }
+  const k = a.k * Math.pow(b.k / a.k, t);
+  const fx = (b.cx * b.k - a.cx * a.k) / (b.k - a.k);
+  const fy = (b.cy * b.k - a.cy * a.k) / (b.k - a.k);
+  return { cx: fx + ((a.cx - fx) * a.k) / k, cy: fy + ((a.cy - fy) * a.k) / k, k };
 }
 
 export function toScreen(cam: Camera, w: number, h: number, [x, y]: Pt): Pt {
@@ -339,6 +359,31 @@ export function stakeStrokes(ring: readonly Pt[], k: number, gap = 6.5, len = 8)
   return segs.map((s) => pathOf(s.map(([x, y]) => [x / k, y / k] as Pt))).join("");
 }
 
+/**
+ * Cầu phao từ a tới b (tọa độ nền): mặt cầu, và các thuyền đỡ nằm ngang dưới cầu cách nhau `gap` px ở độ phóng k.
+ * Cầu đứt thì hở khúc giữa.
+ */
+export function bridgeStrokes(a: Pt, b: Pt, k: number, broken: boolean, gap = 6, half = 4.5): { deck: string; boats: string } {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * k;
+  if (!(len > 1)) return { deck: "", boats: "" };
+  const at = (t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const nx = (-(b[1] - a[1]) * half) / len;
+  const ny = ((b[0] - a[0]) * half) / len;
+  const n = Math.max(2, Math.round(len / gap));
+  const boats: Pt[][] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (broken && t > 0.36 && t < 0.64) continue;
+    const [x, y] = at(t);
+    boats.push([
+      [x - nx, y - ny],
+      [x + nx, y + ny],
+    ]);
+  }
+  const deck = broken ? [[a, at(0.36)], [at(0.64), b]] : [[a, b]];
+  return { deck: deck.map((s) => pathOf(s)).join(""), boats: boats.map((s) => pathOf(s)).join("") };
+}
+
 // ───────────── Đặt chữ ─────────────
 
 export interface Rect {
@@ -357,11 +402,17 @@ export interface LabelInput {
   /** Cỡ hộp chữ. */
   w: number;
   h: number;
+  /** Ký hiệu là một vùng rộng (bãi cọc, tòa thành): chữ của quân khác được phép vắt qua. */
+  area?: boolean;
+  /** Chữ phụ (tên thành, đồn, bãi cọc): phải tránh chữ chính, còn chữ chính không nhường; không đủ chỗ thì nơi gọi ẩn đi. */
+  weak?: boolean;
 }
 
-export type LabelSide = "r" | "l" | "t" | "b" | "tr" | "br" | "tl" | "bl";
-
-const SIDES: LabelSide[] = ["r", "l", "b", "t", "tr", "br", "tl", "bl"];
+/** Điểm chữ nên tránh (trên mũi tên, trong bãi cọc) và giá phải trả khi đè lên. */
+export interface Avoid {
+  p: Pt;
+  cost: number;
+}
 
 function overlap(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
@@ -378,78 +429,116 @@ function outside(r: Rect, view: { w: number; h: number }, margin: number): numbe
   return r.w * r.h - inside;
 }
 
-/** Hộp chữ (góc trên trái, tương đối với vị trí ký hiệu) cho từng phía. */
-function candidate(side: LabelSide, g: Rect, w: number, h: number, gap: number): Pt {
+/**
+ * Các chỗ thử đặt hộp chữ (góc trên trái, tương đối với vị trí ký hiệu), chỗ dễ đọc trước: phải, trái, dưới, trên, bốn
+ * góc, rồi phải trái xê lên xuống và trên dưới xê ngang.
+ */
+function candidates(g: Rect, w: number, h: number, gap: number): Pt[] {
   const cy = g.y + g.h / 2 - h / 2;
   const cx = g.x + g.w / 2 - w / 2;
-  switch (side) {
-    case "r":
-      return [g.x + g.w + gap, cy];
-    case "l":
-      return [g.x - gap - w, cy];
-    case "t":
-      return [cx, g.y - gap - h];
-    case "b":
-      return [cx, g.y + g.h + gap];
-    case "tr":
-      return [g.x + g.w - 2, g.y - h + 2];
-    case "br":
-      return [g.x + g.w - 2, g.y + g.h - 2];
-    case "tl":
-      return [g.x - w + 2, g.y - h + 2];
-    case "bl":
-      return [g.x - w + 2, g.y + g.h - 2];
-  }
+  const right = g.x + g.w + gap;
+  const left = g.x - gap - w;
+  const top = g.y - gap - h;
+  const bottom = g.y + g.h + gap;
+  const dy = 7;
+  const dx = w * 0.25;
+  return [
+    [right, cy],
+    [left, cy],
+    [cx, bottom],
+    [cx, top],
+    [g.x + g.w - 2, g.y - h + 2],
+    [g.x + g.w - 2, g.y + g.h - 2],
+    [g.x - w + 2, g.y - h + 2],
+    [g.x - w + 2, g.y + g.h - 2],
+    [right, cy - dy],
+    [right, cy + dy],
+    [left, cy - dy],
+    [left, cy + dy],
+    [cx + dx, bottom],
+    [cx - dx, bottom],
+    [cx + dx, top],
+    [cx - dx, top],
+  ];
 }
 
+/** Hai chữ cùng hàng nên cách nhau ít nhất ngần này px, để không đọc liền thành một tên. */
+export const WORD_GAP = 6;
+const spaced = (r: Rect): Rect => ({ x: r.x - WORD_GAP / 2, y: r.y, w: r.w + WORD_GAP, h: r.h });
+
 /**
- * Đặt chữ cho các ký hiệu theo thứ tự ưu tiên của mảng: thử tám phía, chọn phía ít đè lên chữ đã đặt, lên ký hiệu
- * khác, lên mũi tên (các điểm `avoid`) và ít tràn ra ngoài khung nhất. Trả về góc trên trái hộp chữ, tương đối với
- * ký hiệu.
+ * Đặt chữ cho các ký hiệu: thử nhiều chỗ quanh ký hiệu, chọn chỗ ít đè lên chữ khác, lên ký hiệu khác, lên góc có chữ
+ * hay nút cố định (`fixed`), lên mũi tên và bãi cọc (`avoid`), không tràn ra ngoài khung. Lượt đầu đặt theo thứ tự ưu
+ * tiên của mảng, rồi xếp lại vài lượt khi đã biết chỗ của mọi chữ.
+ * Trả về góc trên trái hộp chữ, tương đối với ký hiệu.
  */
 export function placeLabels(
   items: readonly LabelInput[],
-  avoid: readonly Pt[],
+  avoid: readonly Avoid[],
   view: { w: number; h: number },
+  fixed: readonly Rect[] = [],
   gap = 4,
 ): Map<string, Pt> {
   const glyphs: Rect[] = items.map((it) => ({ x: it.at[0] + it.glyph.x, y: it.at[1] + it.glyph.y, w: it.glyph.w, h: it.glyph.h }));
-  const placed: Rect[] = [];
-  const out = new Map<string, Pt>();
-  items.forEach((it, idx) => {
-    let best: { cost: number; off: Pt; rect: Rect } | null = null;
-    SIDES.forEach((side, order) => {
-      const raw = candidate(side, it.glyph, it.w, it.h, gap);
+  // Giá của từng chỗ, chưa kể chữ khác.
+  const options = items.map((it, idx) =>
+    candidates(it.glyph, it.w, it.h, gap).map((raw, order) => {
       // Hộp chữ tràn mép khung thì đẩy vào trong (chữ không bị cắt); nếu vì thế đè lên chính ký hiệu thì bị phạt.
       const m = 4;
       const x0 = it.at[0] + raw[0];
       const y0 = it.at[1] + raw[1];
       const nx = it.w + 2 * m > view.w ? x0 : Math.min(Math.max(x0, m), view.w - m - it.w);
       const ny = it.h + 2 * m > view.h ? y0 : Math.min(Math.max(y0, m), view.h - m - it.h);
-      const off: Pt = [nx - it.at[0], ny - it.at[1]];
       const rect: Rect = { x: nx, y: ny, w: it.w, h: it.h };
       let cost = order * 0.6 + overlap(rect, glyphs[idx]) * 6;
-      for (const p of placed) cost += overlap(rect, p) * 3;
+      for (const f of fixed) cost += overlap(rect, f) * 6;
       glyphs.forEach((g, gi) => {
-        if (gi === idx) return;
+        if (gi === idx || items[gi].area) return;
         cost += overlap(rect, g) * 6;
         // Chữ sát ký hiệu của quân khác thì dễ đọc nhầm là chữ của quân ấy.
         if (overlap(rect, { x: g.x - 7, y: g.y - 7, w: g.w + 14, h: g.h + 14 }) > 0) cost += 160;
       });
-      for (const [x, y] of avoid) {
-        // Chữ có viền giấy nên vắt qua mũi tên vẫn đọc được: phạt nhẹ hơn đọc nhầm chủ.
-        if (x > rect.x - 2 && x < rect.x + rect.w + 2 && y > rect.y - 2 && y < rect.y + rect.h + 2) cost += 12;
+      for (const { p, cost: c } of avoid) {
+        if (p[0] > rect.x - 2 && p[0] < rect.x + rect.w + 2 && p[1] > rect.y - 2 && p[1] < rect.y + rect.h + 2) cost += c;
       }
       cost += outside(rect, view, 4) * 4;
-      if (!best || cost < best.cost) best = { cost, off, rect };
+      return { cost, rect };
+    }),
+  );
+  const pick: (number | null)[] = items.map(() => null);
+  const best = (i: number): number => {
+    let at = 0;
+    let low = Infinity;
+    options[i].forEach(({ cost, rect }, o) => {
+      let sum = cost;
+      pick.forEach((q, j) => {
+        if (j === i || q === null || (items[j].weak && !items[i].weak)) return;
+        sum += overlap(spaced(rect), spaced(options[j][q].rect)) * 3;
+      });
+      if (sum < low - 1e-9) {
+        low = sum;
+        at = o;
+      }
     });
-    const chosen = best as { cost: number; off: Pt; rect: Rect } | null;
-    if (chosen) {
-      placed.push(chosen.rect);
-      out.set(it.id, chosen.off);
-    }
-  });
-  return out;
+    return at;
+  };
+  items.forEach((_, i) => (pick[i] = best(i)));
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false;
+    items.forEach((_, i) => {
+      const o = best(i);
+      if (o === pick[i]) return;
+      pick[i] = o;
+      moved = true;
+    });
+    if (!moved) break;
+  }
+  return new Map(
+    items.map((it, i) => {
+      const { rect } = options[i][pick[i] ?? 0];
+      return [it.id, [rect.x - it.at[0], rect.y - it.at[1]] as Pt];
+    }),
+  );
 }
 
 /** Chữ dài hơn `max` ký tự thì xuống hai dòng ở khoảng trắng gần giữa nhất. */

@@ -14,18 +14,21 @@ import {
 } from "@/lib/saBan/catalog";
 import {
   arrowShape,
+  bridgeStrokes,
   closestArc,
   drawSchedule,
+  fitCamera,
   placeLabels,
   pointAlong,
   project,
   trackOf,
+  zoomBetween,
   type Pt,
 } from "@/lib/saBan/geometry";
 import { legendOf } from "@/lib/saBan/legend";
 import { hasSaBanData, loadSaBan, type LoadedSaBan } from "@/lib/saBan/load";
-import { edgeDistance, insideEvenOdd, pathRings, wetness } from "@/lib/saBan/terrain";
-import type { LonLat } from "@/lib/saBan/types";
+import { edgeDistance, insideEvenOdd, pathRings, wetness, type Wetness } from "@/lib/saBan/terrain";
+import type { BaseMap, Box, LonLat } from "@/lib/saBan/types";
 import { decideShot, parseDecision, responseSchema, type DirectorModelCall } from "@/lib/server/director";
 import { KeyPool } from "@/lib/server/keyPool";
 import { lacksDiacritics } from "@/lib/vietText";
@@ -201,25 +204,36 @@ describe("sa bàn: danh mục, dữ liệu, tài liệu", () => {
       for (const st of battle.stages) {
         for (const u of st.units) expect(inBox(u.at, st.camera), `${battle.id}/${st.id}/${u.id}`).toBe(true);
         pts.push(...st.units.map((u) => u.at), ...st.moves.flatMap((m) => m.path));
-        pts.push(...st.marks.flatMap((m) => [...(m.area ?? []), ...(m.at ? [m.at] : [])]));
+        pts.push(...st.marks.flatMap((m) => [...(m.area ?? []), ...(m.line ?? []), ...(m.at ? [m.at] : [])]));
       }
       for (const p of pts) expect(inBox(p, base.bbox), `${battle.id} ${p.join(",")}`).toBe(true);
     }
   });
 });
 
+/**
+ * Chỗ thuyền đi được. Khung nhìn cả vùng (cao hơn 60 km) vẽ sông bằng nét mảnh: lệch khỏi lòng sông không quá 1/75
+ * chiều cao khung (chừng 4 px ở khung minh họa) thì sông vẫn nằm dưới thân mũi tên, dưới ký hiệu thuyền.
+ */
+const navigable = (base: BaseMap, [w, s, , n]: Box) => {
+  const tall = project(base, [w, s])[1] - project(base, [w, n])[1];
+  const tol = tall > 600 ? tall / 75 : 0;
+  return (at: Wetness) => at.wet || Math.min(at.edge, at.river) <= tol;
+};
+
 describe("sa bàn: thủy quân trên nước, bộ binh trên cạn", () => {
   it("quân thủy ở trên mặt nước, quân bộ, kỵ, tượng không ở dưới nước (chủ tướng ở đâu cũng được)", async () => {
     for (const { battle, base } of await loadAll()) {
       const wet = wetness(base, battle);
       for (const st of battle.stages) {
+        const floats = navigable(base, st.camera);
         for (const u of st.units) {
           if (u.kind === "chu-tuong") continue;
           const w = wet(project(base, u.at));
           const where = `${battle.id}/${st.id}/${u.id} (cách mép nước ${w.edge.toFixed(2)})`;
           // Sát mép nước dưới 50 m thì coi như đúng chỗ (đường bờ của nền là bờ ngày nay, vẽ mảnh).
           if (w.edge < 0.5) continue;
-          expect(w.wet, where).toBe(u.kind === "thuy");
+          expect(u.kind === "thuy" ? floats(w) : w.wet, where).toBe(u.kind === "thuy");
         }
       }
     }
@@ -229,13 +243,14 @@ describe("sa bàn: thủy quân trên nước, bộ binh trên cạn", () => {
     for (const { battle, base } of await loadAll()) {
       const wet = wetness(base, battle);
       for (const st of battle.stages) {
+        const floats = navigable(base, st.camera);
         for (const mv of st.moves) {
           const lead = st.units.find((u) => u.id === mv.units?.[0]);
           if (lead?.kind !== "thuy") continue;
           const t = trackOf(mv.path.map((p) => project(base, p)));
           let dry = 0;
           const n = 200;
-          for (let i = 0; i <= n; i++) if (!wet(pointAlong(t, (t.total * i) / n)).wet) dry++;
+          for (let i = 0; i <= n; i++) if (!floats(wet(pointAlong(t, (t.total * i) / n)))) dry++;
           expect(1 - dry / (n + 1), `${battle.id}/${st.id}/${mv.id}`).toBeGreaterThanOrEqual(0.9);
         }
       }
@@ -353,6 +368,19 @@ describe("sa bàn: chú giải", () => {
     expect(lg.symbols.find((s) => s.key === "mark-coc-chim")?.glyph).toMatchObject({ t: "mark", kind: "coc", sunk: true });
     expect(lg.hasApprox).toBe(true);
   });
+
+  it("chú giải chỉ ghi ký hiệu trận ấy có dùng: cầu phao ở trận 1789, bãi cọc ở hai trận Bạch Đằng, đầm lầy ở hai trận sau", async () => {
+    const nh = await loadSaBan("ngoc-hoi-dong-da-1789");
+    expect(legendOf(nh.battle).sides.map((s) => s.label)).toEqual(["Quân Tây Sơn", "Quân Thanh", "Vua tôi Lê Chiêu Thống"]);
+    const having = async (key: string) => {
+      const ids: string[] = [];
+      for (const { battle } of await loadAll()) if (legendOf(battle).symbols.some((s) => s.key === key)) ids.push(battle.id);
+      return ids;
+    };
+    expect(await having("mark-cau")).toEqual(["ngoc-hoi-dong-da-1789"]);
+    expect(await having("mark-coc")).toEqual(["bach-dang-938", "bach-dang-1288"]);
+    expect(await having("old-dam-lay")).toEqual(["chi-lang-xuong-giang-1427", "ngoc-hoi-dong-da-1789"]);
+  });
 });
 
 describe("sa bàn: hình học", () => {
@@ -451,6 +479,61 @@ describe("sa bàn: hình học", () => {
         expect(hit(rects[i], g), `chữ ${it.id} đè ký hiệu ${other.id}`).toBe(false);
       }),
     );
+  });
+
+  it("đặt chữ: không chui xuống dưới góc có chữ hay nút cố định", () => {
+    const glyph = { x: -9, y: -9, w: 18, h: 18 };
+    const item = { id: "a", at: [130, 40] as Pt, glyph, w: 60, h: 14 };
+    const badge = { x: 100, y: 0, w: 140, h: 50 };
+    const free = placeLabels([item], [], { w: 300, h: 200 }).get("a")!;
+    expect(free[0]).toBeGreaterThan(0); // chỗ trống thì chữ ở bên phải
+    const off = placeLabels([item], [], { w: 300, h: 200 }, [badge]).get("a")!;
+    const r = { x: item.at[0] + off[0], y: item.at[1] + off[1] };
+    expect(r.x + item.w <= badge.x || r.x >= badge.x + badge.w || r.y >= badge.y + badge.h).toBe(true);
+  });
+
+  it("khung nhìn: vừa hộp, không lộ ngoài nền; nền hẹp hơn khung một chút thì phóng thêm cho kín, hẹp nhiều thì để nguyên", () => {
+    const base = { bbox: [0, 0, 1, 1] as const, size: [100, 100] as [number, number] };
+    const pad = { t: 10, r: 10, b: 10, l: 10 };
+    // Hộp ở góc tây bắc: khung bị đẩy vào trong nền, hộp vẫn nằm trong khung.
+    const corner = fitCamera(base, [0, 0.8, 0.2, 1], 220, 220, pad);
+    expect(corner.k).toBeCloseTo(10, 9);
+    expect(corner.cx - 110 / corner.k).toBeCloseTo(0, 9);
+    expect(corner.cy - 110 / corner.k).toBeCloseTo(0, 9);
+    // Khung ngang 210×120, hộp cao cả nền: vừa hộp thì k = 1, cần k = 2,1 mới kín ngang, nên để nguyên.
+    expect(fitCamera(base, [0, 0, 1, 1], 210, 120, pad).k).toBeCloseTo(1, 9);
+    // Hộp cao nửa nền: vừa hộp k = 2, kín ngang k = 2,1: phóng thêm 5%.
+    const near = fitCamera(base, [0, 0.25, 1, 0.75], 210, 120, { ...pad, l: 0, r: 0 });
+    expect(near.k).toBeCloseTo(2.1, 9);
+    expect(near.cx).toBeCloseTo(50, 9);
+  });
+
+  it("phóng xa giữa hai khung nhìn: đúng hai đầu, độ phóng đổi theo cấp số nhân, có một điểm đứng yên trên màn hình", () => {
+    const a = { cx: 600, cy: 900, k: 0.2 };
+    const b = { cx: 1250, cy: 480, k: 3.2 };
+    for (const key of ["cx", "cy", "k"] as const) {
+      expect(zoomBetween(a, b, 0)[key]).toBeCloseTo(a[key], 6);
+      expect(zoomBetween(a, b, 1)[key]).toBeCloseTo(b[key], 6);
+    }
+    const mid = zoomBetween(a, b, 0.5);
+    expect(mid.k).toBeCloseTo(0.8, 9);
+    const fx = (b.cx * b.k - a.cx * a.k) / (b.k - a.k);
+    const fy = (b.cy * b.k - a.cy * a.k) / (b.k - a.k);
+    expect((fx - mid.cx) * mid.k).toBeCloseTo((fx - a.cx) * a.k, 6);
+    expect((fy - mid.cy) * mid.k).toBeCloseTo((fy - a.cy) * a.k, 6);
+    // Cùng độ phóng thì chỉ lia.
+    expect(zoomBetween(a, { ...b, k: a.k }, 0.5)).toEqual({ cx: 925, cy: 690, k: 0.2 });
+  });
+
+  it("cầu phao: liền thì một mặt cầu, đứt thì hai khúc và thiếu thuyền ở giữa", () => {
+    const count = (d: string, ch: string) => d.split(ch).length - 1;
+    const whole = bridgeStrokes([0, 0], [10, 0], 6, false);
+    const broken = bridgeStrokes([0, 0], [10, 0], 6, true);
+    expect(count(whole.deck, "M")).toBe(1);
+    expect(count(broken.deck, "M")).toBe(2);
+    expect(count(whole.boats, "M")).toBe(11);
+    expect(count(broken.boats, "M")).toBeLessThan(11);
+    expect(bridgeStrokes([0, 0], [0, 0], 6, true)).toEqual({ deck: "", boats: "" });
   });
 
   it("đọc hình nước của nền: nhiều vòng, luật evenodd, khoảng cách tới mép", () => {

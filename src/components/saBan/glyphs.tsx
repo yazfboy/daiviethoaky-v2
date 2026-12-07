@@ -1,4 +1,3 @@
-import type { Rect } from "@/lib/saBan/geometry";
 import type { LegendGlyph } from "@/lib/saBan/legend";
 import type { SideTone, UnitKind } from "@/lib/saBan/types";
 
@@ -11,6 +10,8 @@ export const INK_SOFT = "#57412c";
 export const BANK = "#6b563d";
 /** Nền giấy của bản đồ; cũng là màu viền chữ. */
 export const PAPER = "#efe4cc";
+/** Lề giấy ngoài mép bản đồ (chữ INK_SOFT trên nền này 6,6:1). */
+export const MARGIN = "#e3d5b6";
 export const WATER = "#c9d3cc";
 export const WATER_EDGE = "#5e7a70";
 /** Bãi triều thời ấy: nhạt hơn mặt nước. */
@@ -21,15 +22,6 @@ export const SEAL_INK = "#f6e9d4";
 
 export const TONE_FILL: Record<SideTone, string> = { son: "#9b2c1f", cham: "#2c3e5c", giay: PAPER };
 export const TONE_LINE: Record<SideTone, string> = { son: "#9b2c1f", cham: "#2c3e5c", giay: "#2c3e5c" };
-
-/** Hộp ký hiệu (tương đối với gốc), để đặt chữ không đè. */
-export const GLYPH_BOX: Record<UnitKind, Rect> = {
-  thuy: { x: -13, y: -16, w: 26, h: 21 },
-  bo: { x: -3, y: -19, w: 19, h: 21 },
-  ky: { x: -3, y: -19, w: 19, h: 21 },
-  tuong: { x: -11, y: -15, w: 26, h: 17 },
-  "chu-tuong": { x: -10, y: -10, w: 20, h: 20 },
-};
 
 /** Vòng nét đứt dưới chân ký hiệu: vị trí ước đoán. */
 export const FOOTPRINT: Record<UnitKind, { cy: number; rx: number; ry: number }> = {
@@ -252,6 +244,14 @@ function LegendGlyphBody({ glyph }: { glyph: LegendGlyph }) {
           </g>
         );
       }
+      if (glyph.kind === "cau") {
+        return (
+          <g fill="none" stroke={INK_SOFT} strokeLinecap="round">
+            <path d={glyph.broken ? "M3 12H13M21 12H31" : "M3 12H31"} strokeWidth={1.8} />
+            <path d={glyph.broken ? "M4 7.5v9M8 7.5v9M12 7.5v9M22 7.5v9M26 7.5v9M30 7.5v9" : "M5 7.5v9M11 7.5v9M17 7.5v9M23 7.5v9M29 7.5v9"} strokeWidth={1.3} />
+          </g>
+        );
+      }
       return (
         <path
           d="M5 20V9h3V6h3v3h3V6h3v3h3V6h3v3h3V6h3v3h-0V20Z"
@@ -270,7 +270,7 @@ function LegendGlyphBody({ glyph }: { glyph: LegendGlyph }) {
           width={28}
           height={16}
           rx={2}
-          fill={glyph.kind === "bai-trieu" ? TIDAL : WATER}
+          fill={glyph.kind === "mat-nuoc" ? WATER : TIDAL}
           stroke={WATER_EDGE}
           strokeWidth={1.1}
           strokeDasharray="4 2.6"

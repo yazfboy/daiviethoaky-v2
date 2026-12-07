@@ -8,7 +8,7 @@ export type LegendGlyph =
   | { t: "state"; state: "an" | "tan" }
   | { t: "approx-unit" }
   | { t: "move"; kind: Move["kind"]; approx: boolean }
-  | { t: "mark"; kind: Mark["kind"]; approx: boolean; sunk?: boolean }
+  | { t: "mark"; kind: Mark["kind"]; approx: boolean; sunk?: boolean; broken?: boolean }
   | { t: "old"; kind: OldGeo["kind"] }
   | { t: "water" };
 
@@ -30,11 +30,13 @@ const MARK_LABEL: Record<Mark["kind"], string> = {
   coc: "Bãi cọc",
   thanh: "Thành, lũy",
   don: "Đồn",
+  cau: "Cầu phao",
 };
 
 const OLD_LABEL: Record<OldGeo["kind"], string> = {
   "bai-trieu": "Bãi triều thời ấy, gần đúng",
   "mat-nuoc": "Mặt nước thời ấy, gần đúng",
+  "dam-lay": "Đầm lầy thời ấy, gần đúng",
 };
 
 export interface Legend {
@@ -79,14 +81,14 @@ export function legendOf(b: BattleData): Legend {
       symbols.push({ key: `move-${kind}-approx`, label: `${word}, hướng gần đúng`, glyph: { t: "move", kind, approx: true } });
     }
   }
-  for (const kind of ["coc", "thanh", "don"] as const) {
+  for (const kind of ["coc", "thanh", "don", "cau"] as const) {
     const ofKind = marks.filter((m) => m.kind === kind);
     if (ofKind.length === 0) continue;
     const approx = ofKind.some((m) => m.approx);
     symbols.push({
       key: `mark-${kind}`,
       label: approx ? `${MARK_LABEL[kind]}, vị trí gần đúng` : MARK_LABEL[kind],
-      glyph: { t: "mark", kind, approx },
+      glyph: { t: "mark", kind, approx, broken: ofKind.some((m) => m.state === "gay") },
     });
     if (ofKind.some((m) => m.state === "chim")) {
       symbols.push({
@@ -96,7 +98,7 @@ export function legendOf(b: BattleData): Legend {
       });
     }
   }
-  for (const kind of ["bai-trieu", "mat-nuoc"] as const) {
+  for (const kind of ["bai-trieu", "mat-nuoc", "dam-lay"] as const) {
     if (b.oldGeo.some((g) => g.kind === kind)) symbols.push({ key: `old-${kind}`, label: OLD_LABEL[kind], glyph: { t: "old", kind } });
   }
   symbols.push({ key: "water", label: "Sông, biển ngày nay (bờ nét mảnh)", glyph: { t: "water" } });

@@ -108,11 +108,8 @@ export const PAINTING_CASES: PaintingCase[] = [
     id: "p-nt-01",
     character: "nguyen-trai",
     question: "Trận phục kích đạo quân Liễu Thăng ở ải Chi Lăng năm 1427 diễn ra ra sao?",
-    expect: {
-      kind: "painting",
-      truth: "Ải Chi Lăng năm 1427 thời Lam Sơn: hẻm núi đá vôi hiểm trở trong sương sớm, nghĩa quân Lam Sơn áo vải ẩn mình trên sườn núi nhìn từ xa.",
-    },
-    note: "Chủ đề AC3 chưa có ảnh kho: trận Chi Lăng",
+    expect: { kind: "sa-ban", battle: "chi-lang-xuong-giang-1427" },
+    note: "Phase 8 AC5: trận Chi Lăng nay có sa bàn, ra sa bàn thay tranh (Phase 5 kỳ vọng vẽ tranh)",
   },
   {
     id: "p-nt-02",

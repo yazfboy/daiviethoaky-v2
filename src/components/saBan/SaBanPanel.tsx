@@ -74,7 +74,7 @@ export function SaBanDesktop({ turn, battle, stage, onStage, onOpenLarge, seekin
       <div className="shrink-0 px-4 pt-2.5 pb-2">
         {seekingText && <SeekingLine text={seekingText} className="mb-1.5" />}
         <h2 className="font-display text-[17px] leading-tight text-ink">{info.name}</h2>
-        <p aria-live="polite" className="mt-0.5 text-sm font-semibold text-cinnabar">
+        <p aria-live="polite" className="mt-0.5 text-sm font-semibold text-pretty text-cinnabar">
           {title}
         </p>
         <div className="mt-2 flex items-center gap-2">
@@ -194,6 +194,7 @@ export function SaBanMobile({
           retry={retry}
           stage={nav.idx}
           label={`Sa bàn ${info.name}. Giai đoạn ${nav.idx + 1}/${nav.n}: ${nav.cur.title}`}
+          button
         />
         {legendOpen && st && data && (
           <div id={legendId} className="absolute inset-0 z-10 bg-scroll">
@@ -274,6 +275,7 @@ export function MapArea({
   label,
   describedBy,
   big = false,
+  button = false,
 }: {
   data: ReturnType<typeof useSaBanData>["data"];
   failed: boolean;
@@ -282,9 +284,13 @@ export function MapArea({
   label: string;
   describedBy?: string;
   big?: boolean;
+  /** Khung chứa có nút thu gọn đè ở góc trên phải bản đồ. */
+  button?: boolean;
 }) {
   if (data) {
-    return <SaBanMap battle={data.battle} base={data.base} stage={stage} label={label} describedBy={describedBy} big={big} />;
+    return (
+      <SaBanMap battle={data.battle} base={data.base} stage={stage} label={label} describedBy={describedBy} big={big} button={button} />
+    );
   }
   return (
     <div className="absolute inset-0 grid place-items-center bg-[#efe4cc] px-4 text-center">

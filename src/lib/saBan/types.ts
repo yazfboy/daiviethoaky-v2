@@ -47,14 +47,17 @@ export interface Move {
 
 export interface Mark {
   id: string;
-  /** coc: bãi cọc (một vùng). thanh, don: thành lũy, đồn (một điểm). */
-  kind: "coc" | "thanh" | "don";
+  /** coc: bãi cọc (một vùng). thanh, don: thành lũy, đồn (một điểm, hoặc một vòng lũy). cau: cầu phao. */
+  kind: "coc" | "thanh" | "don" | "cau";
   area?: readonly LonLat[];
   at?: LonLat;
+  /** Hai đầu cầu phao. */
+  line?: readonly [LonLat, LonLat];
+  /** Tên ghi cạnh dấu trên bản đồ; không ghi thì chỉ có ký hiệu. */
   label?: string;
   approx: boolean;
-  /** chim: chìm dưới nước triều, vẽ nhạt. */
-  state?: "chim";
+  /** chim: chìm dưới nước triều, vẽ nhạt. gay: cầu phao đứt ở giữa. */
+  state?: "chim" | "gay";
 }
 
 export interface Source {
@@ -78,7 +81,13 @@ export interface StageData {
   sources: Source[];
 }
 
-export interface Place {
+/** Trận vừa có khung nhìn cả vùng vừa có khung cận cảnh: chữ chỉ hiện khi khung nhìn cao trong khoảng này (km). */
+export interface ViewRange {
+  minKm?: number;
+  maxKm?: number;
+}
+
+export interface Place extends ViewRange {
   id: string;
   name: string;
   at: LonLat;
@@ -86,10 +95,11 @@ export interface Place {
   kind: "song" | "bien" | "nui" | "vung" | "thanh";
 }
 
-/** Một chỗ địa lý thời ấy khác ngày nay: vẽ nền nước, mép nét đứt, luôn có nguồn. */
-export interface OldGeo {
+/** Một chỗ địa lý thời ấy khác ngày nay: vẽ nền nước, mép nét đứt, luôn có nguồn. minKm, maxKm chỉ áp cho chữ. */
+export interface OldGeo extends ViewRange {
   id: string;
-  kind: "bai-trieu" | "mat-nuoc";
+  /** dam-lay: đầm lầy, đồng lầy; quân bộ đứng được nên test không tính là mặt nước. */
+  kind: "bai-trieu" | "mat-nuoc" | "dam-lay";
   label: string;
   /** Tên hình có sẵn trong file nền (shapes), hoặc tự ghi vòng tọa độ. */
   shape?: string;
@@ -125,6 +135,8 @@ export interface BaseMap {
   rivers: string;
   relief: { h: number; d: string }[];
   peaks: [number, number, number][];
+  /** Nửa bề rộng nét núi (đơn vị nền); không ghi là 4,5. Nền rộng cần nét núi to hơn. */
+  peakU?: number;
   shapes?: Record<string, string>;
 }
 

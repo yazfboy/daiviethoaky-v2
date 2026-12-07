@@ -28,6 +28,9 @@ export function SaBanLegend({ battle, base, wide = false }: { battle: BattleData
   );
 }
 
+/** "quyển 8", "số 01" không bị ngắt dòng giữa chữ và số. */
+const keepNumber = (s: string) => s.replace(/(quyển|số|năm|tr\.) (?=\d)/g, "$1 ");
+
 /** Nguồn sử liệu của giai đoạn đang xem. */
 export function StageSources({ sources }: { sources: readonly Source[] }) {
   return (
@@ -36,7 +39,7 @@ export function StageSources({ sources }: { sources: readonly Source[] }) {
       <ul className="mt-1 space-y-0.5 text-[13px] leading-snug text-ink-soft">
         {sources.map((s) => (
           <li key={`${s.work}|${s.at}`}>
-            <cite>{s.work}</cite>, {s.at}
+            <cite>{s.work}</cite>, {keepNumber(s.at)}
           </li>
         ))}
       </ul>

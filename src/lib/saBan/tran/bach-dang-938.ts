@@ -26,7 +26,6 @@ const COC_BAC = {
     [106.8275, 20.8336],
     [106.8135, 20.8334],
   ] as const,
-  label: "Bãi cọc bờ bắc",
   approx: true,
 };
 const COC_NAM = {
@@ -38,7 +37,6 @@ const COC_NAM = {
     [106.8265, 20.8232],
     [106.8135, 20.8248],
   ] as const,
-  label: "Bãi cọc bờ nam",
   approx: true,
 };
 /** Lúc triều lên: cọc chìm dưới nước, vẽ nhạt. */

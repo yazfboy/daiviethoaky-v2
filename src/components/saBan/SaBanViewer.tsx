@@ -52,10 +52,10 @@ export default function SaBanViewer({
       <div className="flex min-h-0 flex-1 flex-col border-t border-line md:w-[23rem] md:flex-none md:border-t-0 md:border-l">
         <div className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="font-display text-xl leading-tight text-ink">
+            <h2 id={titleId} className="font-display text-xl leading-tight text-balance text-ink">
               {info.name}
             </h2>
-            <p aria-live="polite" className="mt-1 text-sm font-semibold text-cinnabar">
+            <p aria-live="polite" className="mt-1 text-sm font-semibold text-pretty text-cinnabar">
               Giai đoạn {nav.idx + 1}/{nav.n}: {nav.cur.title}
             </p>
           </div>
@@ -96,7 +96,7 @@ export default function SaBanViewer({
                       >
                         {i + 1}
                       </span>
-                      <span className={on ? "font-semibold" : undefined}>{s.title}</span>
+                      <span className={on ? "font-semibold text-pretty" : "text-pretty"}>{s.title}</span>
                     </button>
                   </li>
                 );

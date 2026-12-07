@@ -10,10 +10,15 @@ export interface LoadedSaBan {
 
 const BATTLE_LOADERS: Record<string, () => Promise<BattleData>> = {
   "bach-dang-938": () => import("@/lib/saBan/tran/bach-dang-938").then((m) => m.default),
+  "bach-dang-1288": () => import("@/lib/saBan/tran/bach-dang-1288").then((m) => m.default),
+  "chi-lang-xuong-giang-1427": () => import("@/lib/saBan/tran/chi-lang-xuong-giang-1427").then((m) => m.default),
+  "ngoc-hoi-dong-da-1789": () => import("@/lib/saBan/tran/ngoc-hoi-dong-da-1789").then((m) => m.default),
 };
 
 const BASE_LOADERS: Record<string, () => Promise<BaseMap>> = {
   "bach-dang": () => import("@/lib/saBan/nen/bach-dang.json").then((m) => m.default as unknown as BaseMap),
+  "chi-lang": () => import("@/lib/saBan/nen/chi-lang.json").then((m) => m.default as unknown as BaseMap),
+  "bac-ha": () => import("@/lib/saBan/nen/bac-ha.json").then((m) => m.default as unknown as BaseMap),
 };
 
 const loaded = new Map<string, Promise<LoadedSaBan>>();

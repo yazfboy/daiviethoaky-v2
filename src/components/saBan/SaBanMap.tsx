@@ -14,9 +14,9 @@ import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   BANK,
   Footprint,
-  GLYPH_BOX,
   INK,
   INK_SOFT,
+  MARGIN,
   PAPER,
   Slash,
   TIDAL,
@@ -29,78 +29,41 @@ import {
   WATER_TEXT,
 } from "@/components/saBan/glyphs";
 import {
-  arrowShape,
-  centroid,
+  bridgeStrokes,
   closestArc,
   drawSchedule,
-  fitCamera,
-  overlapsAny,
-  placeLabels,
+  FAR_ZOOM,
   pointAlong,
   project,
-  scaleBar,
-  splitLabel,
   stakeStrokes,
-  toScreen,
   trackOf,
+  zoomBetween,
   type ArrowShape,
-  type ArrowStyle,
   type DrawStep,
-  type LabelInput,
-  type Pad,
   type Pt,
-  type Rect,
   type Track,
 } from "@/lib/saBan/geometry";
-import type { BaseMap, BattleData, Mark, Move, Place, SideTone, Unit, UnitKind } from "@/lib/saBan/types";
+import { frameBar, frameOf, layoutStage, northAt, pastEdge, stageArrows, stageCamera, type Measure } from "@/lib/saBan/layout";
+import type { BaseMap, BattleData, Mark, Move, Place, SideTone, Unit } from "@/lib/saBan/types";
 
 // Bản đồ sa bàn động (Phase 8). Nền vẽ bằng SVG trong một nhóm có phép biến đổi (lia, phóng) chạy bằng motion value,
 // không render lại React mỗi khung hình. Ký hiệu quân và chữ nằm ở lớp màn hình, giữ nguyên cỡ khi phóng, vị trí
 // chiếu lại theo khung nhìn mỗi khung hình. Mũi tên dựng sẵn ở độ phóng của giai đoạn đích nên dừng lại là đúng cỡ.
 // Sang giai đoạn kế: khung nhìn lia tới, mũi tên giai đoạn trước mờ đi, mũi tên mới vẽ dần theo thứ tự, đạo quân đi
 // theo đầu mũi tên của mình. Lùi lại hay nhảy cóc: quân trượt thẳng về chỗ, mũi tên vẽ lại.
+// Cỡ chữ, khung nhìn, chỗ đặt chữ tính ở src/lib/saBan/layout.ts (hàm thuần, có test).
 // Không dùng filter SVG trên nhóm có chuyển động (nặng trên điện thoại).
 
 /** Thời gian lia khung nhìn và trượt quân (giây). */
 const CAM_S = 1.05;
+/** Đi giữa khung nhìn cả vùng và khung cận cảnh (chênh quá FAR_ZOOM lần). */
+const CAM_FAR_S = 1.7;
 const CAM_EASE = [0.45, 0.05, 0.25, 1] as const;
 /** Mũi tên kế bắt đầu vẽ sau DRAW_GAP giây; thời gian vẽ từng mũi theo độ dài (drawSchedule). */
 const DRAW_GAP = 0.45;
 const DRAW_EASE = [0.3, 0, 0.25, 1] as const;
 /** Bãi cọc chìm dưới nước triều: độ đậm. */
 const SUNK = 0.3;
-/** Mũi tên có quân đi theo dừng trước tâm ký hiệu ngần này px, để mũi không bị ký hiệu che. */
-const TRIM: Record<UnitKind, number> = { thuy: 15, bo: 12, ky: 12, tuong: 14, "chu-tuong": 13 };
-
-interface SizeSet {
-  arrow: ArrowStyle;
-  pad: Pad;
-  glyph: number;
-  unitFont: number;
-  chiefFont: number;
-  placeFont: number;
-}
-
-const SIZES: Record<"panel" | "big", SizeSet> = {
-  panel: {
-    arrow: { tail: 2, shaft: 5.5, headLen: 15, headW: 15 },
-    pad: { t: 30, r: 22, b: 30, l: 22 },
-    glyph: 1,
-    unitFont: 12,
-    chiefFont: 13,
-    placeFont: 12,
-  },
-  big: {
-    arrow: { tail: 2.5, shaft: 7, headLen: 19, headW: 19 },
-    pad: { t: 44, r: 48, b: 44, l: 48 },
-    glyph: 1.35,
-    unitFont: 14,
-    chiefFont: 15.5,
-    placeFont: 13.5,
-  },
-};
-/** Khung thấp (điện thoại): lề hẹp hơn để vùng cần xem to hơn. */
-const PAD_SHORT: Pad = { t: 26, r: 14, b: 24, l: 14 };
 
 const f2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -147,6 +110,8 @@ export interface SaBanMapProps {
   stage: number;
   /** Cỡ lớn cho chế độ xem lớn. */
   big?: boolean;
+  /** Góc trên phải có nút thu gọn của khung chứa (điện thoại). */
+  button?: boolean;
   /** Tên đọc cho trình đọc màn hình. */
   label: string;
   describedBy?: string;
@@ -178,20 +143,21 @@ export const SaBanMap = memo(function SaBanMap(props: SaBanMapProps) {
   );
 });
 
-function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: SaBanMapProps & { w: number; h: number }) {
+function Scene({ battle, base, stage, big = false, button = false, label, describedBy, w, h }: SaBanMapProps & { w: number; h: number }) {
   const reduce = useReducedMotion() ?? false;
-  // Xem lớn trên điện thoại: khung hẹp, dùng cỡ chữ, lề của khung minh họa để còn chỗ cho bản đồ.
-  const S = SIZES[big && w >= 640 ? "big" : "panel"];
-  const pad = h < 260 ? PAD_SHORT : S.pad;
+  const frame = useMemo(() => frameOf(w, h, big, button), [w, h, big, button]);
+  const S = frame.size;
   const si = Math.min(Math.max(stage, 0), battle.stages.length - 1);
   const st = battle.stages[si];
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
 
   // Cách vào giai đoạn, suy ra ngay lúc render khi số giai đoạn đổi (mẫu "state suy từ props" của React).
-  const [entry, setEntry] = useState<{ stage: number; mode: Mode }>({ stage: si, mode: "open" });
-  if (entry.stage !== si) setEntry({ stage: si, mode: si === entry.stage + 1 ? "next" : "jump" });
+  const [entry, setEntry] = useState<{ stage: number; mode: Mode; from: number | null }>({ stage: si, mode: "open", from: null });
+  if (entry.stage !== si) setEntry({ stage: si, mode: si === entry.stage + 1 ? "next" : "jump", from: entry.stage });
   const mode: Mode = entry.stage === si ? entry.mode : si === entry.stage + 1 ? "next" : "jump";
+  const from = entry.stage === si ? entry.from : entry.stage;
+  const camS = from !== null && zoomRatio(battle.stages[from]?.camera ?? st.camera, st.camera) > FAR_ZOOM ? CAM_FAR_S : CAM_S;
 
   // Font thật của SVG (Literata qua next/font) để đo chữ; đo lại khi font tải xong.
   const [fontKey, setFontKey] = useState({ family: "Georgia, serif", ready: false });
@@ -207,14 +173,7 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
     };
   }, []);
 
-  // Xem lớn: nới khung nhìn ra một chút để thấy thêm vùng xung quanh, ký hiệu và chữ đã to hơn.
-  const wide = S === SIZES.big;
-  const target = useMemo(() => {
-    const [x0, y0, x1, y1] = st.camera;
-    const grow = wide ? 0.125 : 0;
-    const box = [x0 - (x1 - x0) * grow, y0 - (y1 - y0) * grow, x1 + (x1 - x0) * grow, y1 + (y1 - y0) * grow] as const;
-    return fitCamera(base, box, w, h, pad);
-  }, [base, st.camera, w, h, pad, wide]);
+  const target = useMemo(() => stageCamera(base, st.camera, frame), [base, st.camera, frame]);
 
   // Khung nhìn: motion value, lia và phóng khi đổi giai đoạn; đổi cỡ khung thì đặt ngay.
   const cam: CamMV = {
@@ -245,6 +204,20 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
       const a = animate(cam.k, target.k, { duration: 0.9, ease: CAM_EASE });
       return () => a.stop();
     }
+    const start = { cx: cam.cx.get(), cy: cam.cy.get(), k: cam.k.get() };
+    if (Math.max(target.k / start.k, start.k / target.k) > FAR_ZOOM) {
+      const a = animate(0, 1, {
+        duration: CAM_FAR_S,
+        ease: CAM_EASE,
+        onUpdate: (t) => {
+          const c = t >= 1 ? target : zoomBetween(start, target, t);
+          cam.cx.set(c.cx);
+          cam.cy.set(c.cy);
+          cam.k.set(c.k);
+        },
+      });
+      return () => a.stop();
+    }
     const o = { duration: CAM_S, ease: CAM_EASE };
     const anims = [animate(cam.cx, target.cx, o), animate(cam.cy, target.cy, o), animate(cam.k, target.k, o)];
     return () => anims.forEach((a) => a.stop());
@@ -266,7 +239,7 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
 
   // Lịch vẽ mũi tên và các chặng đi của từng đạo quân trong giai đoạn đang xem.
   const plan = useMemo(() => {
-    const t0 = mode === "open" ? 0.35 : CAM_S * 0.7;
+    const t0 = mode === "open" ? 0.35 : camS * 0.7;
     const tracks = st.moves.map((mv) => trackOf(mv.path.map((p) => project(base, p))));
     const steps: DrawStep[] = drawSchedule(
       st.moves.map((mv, i) => ({ units: mv.units, lenPx: tracks[i].total * target.k })),
@@ -292,23 +265,16 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
     }
     const end = steps.reduce((mx, s) => Math.max(mx, s.start + s.dur), 0);
     return { steps, legs, end };
-  }, [st, base, target.k, mode]);
+  }, [st, base, target.k, mode, camS]);
 
   // Mũi tên của giai đoạn đang xem, dựng ở độ phóng đích.
   const arrows = useMemo(() => {
     const out: { key: string; move: Move; shape: ArrowShape; step: DrawStep }[] = [];
-    st.moves.forEach((mv, i) => {
-      const lead = mv.units?.[0] ? st.units.find((u) => u.id === mv.units?.[0]) : undefined;
-      const shape = arrowShape(
-        mv.path.map((p) => project(base, p)),
-        target.k,
-        S.arrow,
-        lead ? TRIM[lead.kind] * S.glyph : 0,
-      );
-      if (shape) out.push({ key: `${st.id}:${mv.id}`, move: mv, shape, step: plan.steps[i] });
+    stageArrows(base, st, target.k, S).forEach((shape, i) => {
+      if (shape) out.push({ key: `${st.id}:${st.moves[i].id}`, move: st.moves[i], shape, step: plan.steps[i] });
     });
     return out;
-  }, [st, base, target.k, S.arrow, S.glyph, plan]);
+  }, [st, base, target.k, S, plan]);
 
   // Lần đầu một bãi cọc xuất hiện trong trận thì vẽ như đang cắm; về sau chỉ hiện ra.
   const plantStage = useMemo(() => {
@@ -317,89 +283,17 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
     return first;
   }, [battle.stages]);
 
-  // Đặt chữ cho quân ở khung nhìn đích, tránh đè chữ khác, ký hiệu khác, mũi tên và các góc có chữ cố định.
-  const fontFor = (px: number, chief: boolean, italic = false) =>
-    `${italic ? "italic " : ""}${px}px ${chief ? `"Hina Mincho", ${fontKey.family}` : fontKey.family}`;
+  // Đặt chữ ở khung nhìn đích, tránh đè chữ khác, ký hiệu khác, mũi tên và các góc có chữ hay nút cố định.
+  const bar = useMemo(() => frameBar(base, target.k, big), [base, target.k, big]);
   const layout = useMemo(() => {
-    const corners: Rect[] = [
-      { x: 0, y: 0, w: 118, h: 30 },
-      { x: w - (big ? 40 : 34), y: 0, w: big ? 40 : 34, h: big ? 50 : 42 },
-      { x: 0, y: h - 34, w: big ? 124 : 96, h: 34 },
-    ];
-    const cornerPts: Pt[] = corners.flatMap((r) => {
-      const pts: Pt[] = [];
-      for (let x = r.x + 3; x < r.x + r.w; x += 7) for (let y = r.y + 3; y < r.y + r.h; y += 7) pts.push([x, y]);
-      return pts;
-    });
-    const units = [...st.units].sort((a, b) => Number(b.kind === "chu-tuong") - Number(a.kind === "chu-tuong"));
-    const items: (LabelInput & { lines: string[]; font: number })[] = units.map((u) => {
-      const chief = u.kind === "chu-tuong";
-      const px = chief ? S.chiefFont : S.unitFont;
-      const lines = splitLabel(u.label, big ? 22 : 18);
-      const wMax = Math.max(...lines.map((ln) => textWidth(ln, fontFor(px, chief), px)));
-      const g = GLYPH_BOX[u.kind];
-      return {
-        id: u.id,
-        at: toScreen(target, w, h, project(base, u.at)),
-        glyph: { x: g.x * S.glyph, y: g.y * S.glyph, w: g.w * S.glyph, h: g.h * S.glyph },
-        w: wMax + 4,
-        h: lines.length * px * 1.2 + 2,
-        lines,
-        font: px,
-      };
-    });
-    const arrowPts: Pt[] = arrows.flatMap((a) => a.shape.samples.map((p) => toScreen(target, w, h, p)));
-    const offsets = placeLabels(items, [...arrowPts, ...cornerPts], { w, h });
-    const unitBoxes: Rect[] = items.flatMap((it) => {
-      const off = offsets.get(it.id) ?? [0, 0];
-      return [
-        { x: it.at[0] + off[0], y: it.at[1] + off[1], w: it.w, h: it.h },
-        { x: it.at[0] + it.glyph.x, y: it.at[1] + it.glyph.y, w: it.glyph.w, h: it.glyph.h },
-      ];
-    });
-    // Tên sông, biển, bãi triều: thử vài chỗ quanh điểm đặt, chọn chỗ đầu tiên không đè quân, chữ, mũi tên và
-    // nằm trọn trong khung; không có chỗ nào thì ẩn ở giai đoạn này.
-    const names: { id: string; text: string; at: Pt; kind: Place["kind"] | "old"; off: Pt; visible: boolean }[] = [];
-    const taken: Rect[] = [...unitBoxes, ...corners];
-    const hitsArrow = (r: Rect) => arrowPts.some(([x, y]) => x > r.x - 3 && x < r.x + r.w + 3 && y > r.y - 3 && y < r.y + r.h + 3);
-    const inView = (r: Rect) => r.x >= 4 && r.y >= 4 && r.x + r.w <= w - 4 && r.y + r.h <= h - 4;
-    const pushName = (id: string, text: string, mapAt: Pt, kind: Place["kind"] | "old") => {
-      const italic = kind === "song" || kind === "bien" || kind === "old";
-      const px = S.placeFont;
-      const tw = textWidth(text, fontFor(px, false, italic), px) * (kind === "bien" ? 1.25 : 1);
-      const at = toScreen(target, w, h, mapAt);
-      const step = px + 5;
-      const tries: Pt[] = [
-        [0, 0],
-        [0, -step],
-        [0, step],
-        [tw * 0.35, 0],
-        [-tw * 0.35, 0],
-        [0, -2 * step],
-        [0, 2 * step],
-      ];
-      let chosen: { off: Pt; rect: Rect } | null = null;
-      for (const off of tries) {
-        const rect: Rect = { x: at[0] + off[0] - tw / 2 - 2, y: at[1] + off[1] - px * 0.75, w: tw + 4, h: px * 1.3 };
-        if (inView(rect) && !overlapsAny(rect, taken, 0) && !hitsArrow(rect)) {
-          chosen = { off, rect };
-          break;
-        }
-      }
-      if (chosen) taken.push(chosen.rect);
-      names.push({ id, text, at: mapAt, kind, off: chosen?.off ?? [0, 0], visible: chosen !== null });
-    };
-    for (const p of battle.places) pushName(p.id, p.name, project(base, p.at), p.kind);
-    for (const g of battle.oldGeo) {
-      const at = g.labelAt ?? (g.ring ? centroidLonLat(g.ring) : null);
-      if (at) pushName(`old-${g.id}`, g.label, project(base, at), "old");
-    }
-    return { items, offsets, names };
-    // fontFor đổi theo fontKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, target, w, h, big, arrows, fontKey, battle.places, battle.oldGeo, base]);
-
-  const bar = scaleBar(target.k, base.unitM, big ? 96 : 70);
+    const measure: Measure = (text, px, style) =>
+      textWidth(
+        text,
+        `${style === "nuoc" ? "italic " : ""}${px}px ${style === "tuong" ? `"Hina Mincho", ${fontKey.family}` : fontKey.family}`,
+        px,
+      );
+    return layoutStage({ battle, base, stage: st, frame, camera: target, arrows: arrows.map((a) => a.shape), barPx: bar.px, measure });
+  }, [battle, base, st, frame, target, arrows, bar, fontKey]);
 
   return (
     <svg
@@ -414,6 +308,7 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
     >
       <g ref={mapRef} transform={mapT.get()}>
         <BaseLayers base={base} battle={battle} />
+        {pastEdge(base, target, frame) && <MapEdge size={base.size} />}
         <AnimatePresence initial={false}>
           {st.marks.map((mk) => (
             <m.g
@@ -423,7 +318,7 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
               exit={{ opacity: 0 }}
               transition={{ duration: reduce ? 0 : 0.8, delay: reduce ? 0 : 0.25 }}
             >
-              <MarkShape mark={mk} base={base} k={target.k} reduce={reduce} plant={plantStage.get(mk.id) === si} />
+              <MarkShape mark={mk} base={base} k={target.k} glyph={S.glyph} reduce={reduce} plant={plantStage.get(mk.id) === si} />
             </m.g>
           ))}
         </AnimatePresence>
@@ -489,15 +384,16 @@ function Scene({ battle, base, stage, big = false, label, describedBy, w, h }: S
           })}
         </AnimatePresence>
         <ScaleBar cam={cam} km={bar.km} unitM={base.unitM} x={12} y={h - 12} big={big} />
-        <NorthMark x={w - (big ? 22 : 18)} y={big ? 18 : 12} />
+        <NorthMark at={northAt(frame)} />
       </g>
     </svg>
   );
 }
 
-function centroidLonLat(ring: readonly (readonly [number, number])[]): readonly [number, number] {
-  const c = centroid(ring.map((p) => [p[0], p[1]] as Pt));
-  return [c[0], c[1]];
+/** Hai khung nhìn chênh nhau bao nhiêu lần về bề cao. */
+function zoomRatio(a: readonly [number, number, number, number], b: readonly [number, number, number, number]): number {
+  const r = (a[3] - a[1]) / (b[3] - b[1]);
+  return Math.max(r, 1 / r);
 }
 
 // ───────────── Nền ─────────────
@@ -505,6 +401,8 @@ function centroidLonLat(ring: readonly (readonly [number, number])[]): readonly 
 /** Nền tĩnh: dải núi đồi, bãi, mặt nước, sông nhỏ, địa lý thời ấy, đỉnh núi. Không đổi theo giai đoạn. */
 const BaseLayers = memo(function BaseLayers({ base, battle }: { base: BaseMap; battle: BattleData }) {
   const peaks = base.peaks.filter((p) => p[2] >= 250);
+  const pw = base.peakU ?? 4.5;
+  const ph = (pw * 2.6) / 4.5;
   return (
     <>
       {base.relief.map((r, i) => (
@@ -546,7 +444,7 @@ const BaseLayers = memo(function BaseLayers({ base, battle }: { base: BaseMap; b
           <path
             key={g.id}
             d={d}
-            fill={g.kind === "bai-trieu" ? TIDAL : WATER}
+            fill={g.kind === "mat-nuoc" ? WATER : TIDAL}
             stroke={WATER_EDGE}
             strokeWidth={1}
             strokeDasharray="5 3.5"
@@ -555,7 +453,7 @@ const BaseLayers = memo(function BaseLayers({ base, battle }: { base: BaseMap; b
         );
       })}
       <path
-        d={peaks.map(([x, y]) => `M${f2(x - 4.5)} ${f2(y + 2.6)}L${f2(x)} ${f2(y - 2.6)}L${f2(x + 4.5)} ${f2(y + 2.6)}`).join("")}
+        d={peaks.map(([x, y]) => `M${f2(x - pw)} ${f2(y + ph)}L${f2(x)} ${f2(y - ph)}L${f2(x + pw)} ${f2(y + ph)}`).join("")}
         fill="none"
         stroke={INK_SOFT}
         strokeOpacity={0.7}
@@ -567,13 +465,37 @@ const BaseLayers = memo(function BaseLayers({ base, battle }: { base: BaseMap; b
   );
 });
 
+/** Khung dọc hẹp (máy tính bảng) nhìn quá mép nền: tô lề giấy sẫm và kẻ viền, như lề một tờ bản đồ. */
+function MapEdge({ size: [w, h] }: { size: readonly [number, number] }) {
+  return (
+    <>
+      <path d={`M${-w} ${-h}H${2 * w}V${2 * h}H${-w}Z M0 0V${h}H${w}V0Z`} fill={MARGIN} fillRule="evenodd" />
+      <rect width={w} height={h} fill="none" stroke={INK_SOFT} strokeOpacity={0.6} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+    </>
+  );
+}
+
 function ringPath(pts: readonly Pt[]): string {
   return pts.map((p, i) => `${i ? "L" : "M"}${f2(p[0])} ${f2(p[1])}`).join("") + "Z";
 }
 
 // ───────────── Dấu: bãi cọc, thành, đồn ─────────────
 
-function MarkShape({ mark, base, k, reduce, plant }: { mark: Mark; base: BaseMap; k: number; reduce: boolean; plant: boolean }) {
+function MarkShape({
+  mark,
+  base,
+  k,
+  glyph,
+  reduce,
+  plant,
+}: {
+  mark: Mark;
+  base: BaseMap;
+  k: number;
+  glyph: number;
+  reduce: boolean;
+  plant: boolean;
+}) {
   const ring = useMemo(() => (mark.area ?? []).map((p) => project(base, p)), [mark.area, base]);
   const strokes = useMemo(() => (mark.kind === "coc" ? stakeStrokes(ring, k) : ""), [mark.kind, ring, k]);
   if (mark.kind === "coc" && ring.length >= 3) {
@@ -603,6 +525,15 @@ function MarkShape({ mark, base, k, reduce, plant }: { mark: Mark; base: BaseMap
       </g>
     );
   }
+  if (mark.kind === "cau" && mark.line) {
+    const { deck, boats } = bridgeStrokes(project(base, mark.line[0]), project(base, mark.line[1]), k, mark.state === "gay");
+    return (
+      <g fill="none" stroke={INK_SOFT} strokeLinecap="round">
+        <path d={boats} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
+        <path d={deck} strokeWidth={2.2} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
   // Thành, đồn: vùng thì viền đậm; điểm thì ký hiệu lũy nhỏ.
   if (ring.length >= 3) {
     return (
@@ -618,7 +549,7 @@ function MarkShape({ mark, base, k, reduce, plant }: { mark: Mark; base: BaseMap
   }
   if (!mark.at) return null;
   const [x, y] = project(base, mark.at);
-  const s = 1 / k;
+  const s = glyph / k;
   return (
     <path
       transform={`translate(${f2(x)} ${f2(y)}) scale(${s})`}
@@ -973,7 +904,7 @@ function ScaleBar({ cam, km, unitM, x, y, big }: { cam: CamMV; km: number; unitM
   );
 }
 
-function NorthMark({ x, y }: { x: number; y: number }) {
+function NorthMark({ at: [x, y] }: { at: Pt }) {
   return (
     <g transform={`translate(${x} ${y})`}>
       <path d="M0 0L4.2 11 0 8.6Z" fill={INK_SOFT} />
