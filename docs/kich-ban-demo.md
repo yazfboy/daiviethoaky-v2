@@ -19,7 +19,7 @@ Muốn khán giả thấy bước đánh thức: đừng làm bước 1–3, đ�
 Kịch bản dùng 6 câu hỏi và 1 tranh AI, dưới mức giới hạn của một phiên. Muốn hỏi thêm ngoài kịch bản thì tránh vượt:
 - Chat: 6 câu/phút.
 - Minh họa (ảnh, sa bàn): 8 lượt/phút.
-- Tranh AI: 3 tranh/10 phút.
+- Tranh AI: 3 tranh/10 phút. Cloudflare cho vẽ miễn phí có hạn mỗi ngày (tính lại lúc 7:00 sáng giờ Việt Nam); không chạy `npm run eval:director` nhiều lần trong ngày demo.
 
 Sa bàn vẽ ngay trong trình duyệt, không có giới hạn riêng; bấm tới lui giai đoạn bao nhiêu cũng được.
 
@@ -32,7 +32,7 @@ Lỡ vượt thì app báo bằng tiếng Việt kèm số giây hoặc phút ph
 | 0:00 | Trong cửa sổ ẩn danh, mở `https://yazfboy.github.io/daiviethoaky-v2/?vao=/tro-chuyen/ngo-quyen` | Máy chủ đang thức: vào thẳng màn chat Ngô Quyền trong vài giây. Máy chủ đang ngủ: màn chờ cổ phong "Máy chủ đang thức dậy…" có đếm giây, tự vào khi xong (thường dưới 90 giây) | "Đây là cổng vào trên github.io. App chạy trên Render gói miễn phí nên lúc vắng khách máy chủ ngủ, cổng này chờ nó dậy rồi tự đưa vào." |
 | 0:30 | Đọc lướt tờ thiếp "Đôi lời trước khi trò chuyện", bấm **Tôi đủ 18 tuổi, vào trò chuyện** | Tờ thiếp đóng, vào màn chat | "Trước khi trò chuyện, app nói rõ: nhân vật do AI nhập vai, nội dung gửi tới Gemini, đừng gõ thông tin cá nhân, lịch sử chỉ nằm trong trình duyệt." |
 | 1:00 | Hỏi Ngô Quyền: `Ngài nhử quân Nam Hán vào bãi cọc thế nào?` Chờ mũi tên vẽ xong thì bấm **Sau** | Lời đáp chạy dần. Khung minh họa mở sa bàn Bạch Đằng 938, giai đoạn 3/5 "Nhử địch lúc triều lên": thuyền nhẹ giả thua chạy vào, thuyền Nam Hán đuổi theo. Bấm Sau thì bản đồ lia sang giai đoạn 4/5 "Triều rút, phản công" | "AI Đạo diễn nghe câu hỏi rồi chọn đúng trận, đúng giai đoạn. Bản đồ tự vẽ từ dữ liệu địa lý mở; nét đứt là chỗ ước đoán, nguồn sử ghi ngay bên dưới." |
-| 2:00 | Đổi sang **Trần Hưng Đạo**. Hỏi: `Hội nghị Diên Hồng năm 1284 diễn ra trong khung cảnh thế nào?` | "Đang vẽ tranh minh họa…", rồi tranh hiện kèm nhãn "Tranh minh họa do AI vẽ — không phải tư liệu lịch sử" | "Hội nghị thì không có trận để dựng sa bàn, kho cũng chưa có ảnh, nên app vẽ tranh và ghi rõ đây là tranh AI." |
+| 2:00 | Đổi sang **Trần Hưng Đạo**. Hỏi: `Bài Hịch tướng sĩ ngài viết trong hoàn cảnh nào để khích lệ ba quân?` | "Đang vẽ tranh minh họa…", rồi tranh hiện kèm nhãn "Tranh minh họa do AI vẽ — không phải tư liệu lịch sử" | "Bài hịch thì không có trận để dựng sa bàn, kho cũng chưa có ảnh, nên app vẽ tranh và ghi rõ đây là tranh AI." |
 | 3:00 | Đổi sang **Nguyễn Trãi**. Hỏi: `Liễu Thăng bị chém ở núi Mã Yên ra sao?` Bấm **Xem lớn**, rồi phím **→** hai lần, rồi **Đóng** | Lời đáp xưng "lão phu", gọi người hỏi "hiền hữu". Sa bàn Chi Lăng – Xương Giang 1427 mở ở giai đoạn 3/5; xem lớn có danh sách giai đoạn, diễn biến, nguồn, chú giải; phím → đưa tới Cần Trạm rồi Xương Giang | "Mỗi nhân vật giữ cách xưng hô riêng. Xem lớn thì đi hết trận như lật từng trang." |
 | 4:00 | Đổi sang **Quang Trung**. Hỏi: `Bệ hạ phá đồn Ngọc Hồi bằng cách nào?` | Sa bàn Ngọc Hồi – Đống Đa 1789, giai đoạn 4/6: voi chiến đi đầu, quân khiêng ván đánh vào đồn, quân Thanh chạy về Đầm Mực | "Voi, cờ, thuyền có ký hiệu riêng; chú giải nằm dưới khung." |
 | 4:40 | Hỏi tiếp: `Bệ hạ trông như thế nào? Có ai vẽ chân dung bệ hạ không?` | Ảnh tư liệu (tượng hoặc tranh thờ), ghi rõ không phải chân dung thật | "Câu hỏi về dung mạo thì app lấy ảnh tư liệu có ghi nguồn." |
@@ -47,7 +47,7 @@ Lỡ vượt thì app báo bằng tiếng Việt kèm số giây hoặc phút ph
 | Ngô Quyền | sa bàn | `Lúc nước triều rút xuống thì quân ta đánh ra sao?` |
 | Ngô Quyền | ảnh | `Làng Đường Lâm quê ngài trông thế nào?` |
 | Trần Hưng Đạo | sa bàn | `Ngài kể trận Bạch Đằng năm 1288.` |
-| Trần Hưng Đạo | tranh AI | `Bài Hịch tướng sĩ ngài viết trong hoàn cảnh nào để khích lệ ba quân?` |
+| Trần Hưng Đạo | tranh AI | `Hội nghị Diên Hồng năm 1284 diễn ra trong khung cảnh thế nào?` |
 | Nguyễn Trãi | sa bàn | `Tiên sinh kể trận Chi Lăng – Xương Giang cho tôi nghe với.` |
 | Nguyễn Trãi | ảnh | `Côn Sơn nơi tiên sinh ở ẩn có cảnh gì đẹp?` |
 | Nguyễn Trãi | tranh AI | `Hội thề Đông Quan cuối năm 1427 bên sông Nhị Hà diễn ra trong khung cảnh nào?` |

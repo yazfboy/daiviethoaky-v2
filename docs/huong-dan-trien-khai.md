@@ -28,7 +28,7 @@ Render không cho đổi vùng của service đã có, phải xóa rồi tạo l
 7. Build xong, service ở trạng thái **Live**. URL dạng `https://dai-viet-hoa-ky.onrender.com` (nếu tên đã có người dùng, Render thêm đuôi, vd `dai-viet-hoa-ky-abcd.onrender.com`). **Gửi tôi URL này.**
 8. Kiểm nhanh: mở `<URL>/api/health`, phải thấy `{"ok":true,"app":"dai-viet-hoa-ky","uptimeSec":...}`.
 
-Từ đây, mỗi lần push lên `main` Render tự build và deploy (`autoDeployTrigger: commit`).
+Từ đây, mỗi lần push lên `main` Render tự build và deploy (`autoDeployTrigger: commit`). Ngày 07/12/2026 push xong Render không tự deploy: mở service, bấm **Manual Deploy** → **Deploy latest commit**.
 
 Service tạo trước Phase 8 còn hai biến của phần video đã gỡ: `YOUTUBE_API_KEYS` và `VIDEO_BRIEF_SECRET`. App không đọc hai biến này nữa; xóa ở **Environment** của service cho gọn (không bắt buộc).
 
