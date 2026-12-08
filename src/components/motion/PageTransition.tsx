@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LazyMotion, MotionConfig, m, useReducedMotion } from "motion/react";
 import { whenLoaded } from "./afterLoad";
 import { bayVao, moMan, sanSang } from "./rong/dieuKhien";
-import { fadeOutEnterSfx, playEnterSfx, stopEnterSfx } from "@/lib/client/sfxPlayer";
+import { fadeOutEnterSfx, playEnterSfx, stopEnterSfx, warmSfxBuffers } from "@/lib/client/sfxPlayer";
 import { DrumBackdrop } from "./DrumBackdrop";
 import {
   createContext,
@@ -160,8 +160,18 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
 type LinkProps = ComponentProps<typeof Link>;
 
 /** Link chạy hiệu ứng rời trang trước khi đổi route. Mở tab mới, Ctrl/Cmd + bấm... vẫn như link thường. */
-export function TransitionLink({ href, onClick, ...rest }: LinkProps & { href: string }) {
-  const { navigate } = usePageTransition();
+export function TransitionLink({
+  href,
+  onClick,
+  onPointerEnter,
+  onTouchStart,
+  onFocus,
+  ...rest
+}: LinkProps & { href: string }) {
+  const { navigate, scene } = usePageTransition();
+  const warm = () => {
+    if (scene === "hero" && sceneOf(href) === "chat") warmSfxBuffers();
+  };
   const handle = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
     if (e.defaultPrevented) return;
@@ -169,5 +179,23 @@ export function TransitionLink({ href, onClick, ...rest }: LinkProps & { href: s
     e.preventDefault();
     navigate(href);
   };
-  return <Link href={href} onClick={handle} {...rest} />;
+  return (
+    <Link
+      href={href}
+      onClick={handle}
+      onPointerEnter={(e) => {
+        warm();
+        onPointerEnter?.(e);
+      }}
+      onTouchStart={(e) => {
+        warm();
+        onTouchStart?.(e);
+      }}
+      onFocus={(e) => {
+        warm();
+        onFocus?.(e);
+      }}
+      {...rest}
+    />
+  );
 }

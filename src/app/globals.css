@@ -297,7 +297,7 @@ html[data-intro="skip-out"]:has(.rong-canvas[data-on]) .intro {
 .rong-canvas[data-on] {
   display: block;
 }
-/* Nút loa nhỏ ở góc dưới phải của intro (Phase 10): nhận bấm độc lập để bật tiếng mà không nhảy qua intro. */
+/* Nút loa nhỏ dạng biểu tượng tròn ở góc dưới phải của intro (Phase 10): nhận bấm độc lập để bật/tắt tiếng. */
 .intro-audio-btn {
   display: none;
   position: fixed;
@@ -305,15 +305,14 @@ html[data-intro="skip-out"]:has(.rong-canvas[data-on]) .intro {
   bottom: max(1rem, env(safe-area-inset-bottom));
   z-index: 102;
   pointer-events: auto;
-  min-height: 44px;
+  width: 44px;
+  height: 44px;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0 0.9rem;
+  justify-content: center;
   border-radius: 999px;
-  border: 1px solid rgba(201, 164, 92, 0.55);
-  background: rgba(21, 16, 12, 0.9);
+  border: 1px solid rgba(201, 164, 92, 0.45);
+  background: rgba(21, 16, 12, 0.85);
   color: var(--color-quy);
-  font-size: 0.85rem;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
 }

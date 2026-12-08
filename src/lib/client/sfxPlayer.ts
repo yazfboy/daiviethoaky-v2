@@ -1,8 +1,9 @@
-import { getSfxEnabled, hasSfxUnlockedBefore, markSfxUnlocked } from "@/lib/client/audioPrefs";
+import { getSfxEnabled, markSfxUnlocked } from "@/lib/client/audioPrefs";
 
 // Bộ phát tiếng hiệu ứng rồng gầm và tiếng lửa (Phase 10), dùng Web Audio API thuần.
-// - Tải lười (lazy): KHÔNG tải bất kỳ file tiếng nào ở trang chủ khi chưa cần (AC9).
-// - Tôn trọng chính sách chặn tự phát của trình duyệt: không sinh lỗi Console khi chưa có tương tác (AC2).
+// - Mặc định BẬT cho cả intro lẫn chuyển cảnh: intro chủ động thử phát ngay nếu trình duyệt cho phép;
+//   nếu trình duyệt chặn tự phát lần đầu thì im lặng, không lỗi Console và không tải file tiếng (AC2, AC9).
+// - Nạp sẵn bytes khi rê chuột / chạm / focus vào thẻ nhân vật để bấm vào là phát ngay ở mốc 0,0 s kể cả trên mạng xa.
 // - Fade-out dứt khoát trước khi cảnh kết thúc để không vọng sang màn chat (AC1).
 
 const ROAR_URL = "/am-thanh/rong-gam.mp3";
@@ -20,6 +21,7 @@ interface ActiveGroup {
 }
 
 let sharedCtx: AudioContext | null = null;
+let rawLoad: Promise<{ roar: ArrayBuffer; fire: ArrayBuffer } | null> | null = null;
 let bufferLoad: Promise<{ roar: AudioBuffer; fire: AudioBuffer } | null> | null = null;
 let introGroup: ActiveGroup | null = null;
 let enterGroup: ActiveGroup | null = null;
@@ -53,16 +55,42 @@ export function unlockAudioContext(): AudioContext | null {
   return ctx;
 }
 
-async function decodeUrl(ctx: AudioContext, url: string): Promise<AudioBuffer> {
+async function fetchArrayBuffer(url: string): Promise<ArrayBuffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const arr = await res.arrayBuffer();
-  return ctx.decodeAudioData(arr);
+  return res.arrayBuffer();
+}
+
+function loadRawBytes(): Promise<{ roar: ArrayBuffer; fire: ArrayBuffer } | null> {
+  rawLoad ??= Promise.all([fetchArrayBuffer(ROAR_URL), fetchArrayBuffer(FIRE_URL)])
+    .then(([roar, fire]) => ({ roar, fire }))
+    .catch(() => {
+      rawLoad = null;
+      return null;
+    });
+  return rawLoad;
+}
+
+/**
+ * Nạp trước 2 file tiếng hiệu ứng khi người dùng có ý định vào chat (rê chuột / chạm / focus thẻ nhân vật).
+ * Không chạy lúc trang chủ mới tải nên giữ 0 request âm thanh cho Lighthouse (AC9), nhưng giúp chuyển cảnh phát ngay 0 ms.
+ */
+export function warmSfxBuffers(): void {
+  if (!getSfxEnabled() || isReducedMotion()) return;
+  void loadRawBytes();
 }
 
 function loadBuffers(ctx: AudioContext): Promise<{ roar: AudioBuffer; fire: AudioBuffer } | null> {
-  bufferLoad ??= Promise.all([decodeUrl(ctx, ROAR_URL), decodeUrl(ctx, FIRE_URL)])
-    .then(([roar, fire]) => ({ roar, fire }))
+  bufferLoad ??= loadRawBytes()
+    .then(async (raw) => {
+      if (!raw) throw new Error("khong tai duoc am thanh");
+      // Sao chép slice() vì decodeAudioData tách rời quyền sở hữu ArrayBuffer.
+      const [roar, fire] = await Promise.all([
+        ctx.decodeAudioData(raw.roar.slice(0)),
+        ctx.decodeAudioData(raw.fire.slice(0)),
+      ]);
+      return { roar, fire };
+    })
     .catch(() => {
       bufferLoad = null;
       return null;
@@ -98,8 +126,9 @@ function stopGroup(group: ActiveGroup | null, fadeSec = 0): void {
 
 /**
  * Phát tiếng rồng + lửa cho cảnh intro, khớp mốc thời gian hiện tại của bộ máy rồng.
- * - `fromUserGesture = true`: người dùng bấm nút loa ở intro -> mở khóa ngay và phát.
- * - `fromUserGesture = false`: chỉ thử khi đã từng bật tiếng trước đó; nếu trình duyệt chặn thì im lặng, không tải file, không lỗi Console.
+ * Luôn thử mở mặc định khi SFX đang bật:
+ * - Nếu trình duyệt cho phép tự phát (hoặc gọi từ cử chỉ bấm nút loa): phát ngay lập tức.
+ * - Nếu trình duyệt chặn tự phát: đợi tối đa 80 ms rồi im lặng hoàn toàn, không tải file tiếng, không lỗi Console.
  */
 export async function playIntroSfx(
   getElapsedSec: () => number,
@@ -107,7 +136,6 @@ export async function playIntroSfx(
   fromUserGesture: boolean,
 ): Promise<boolean> {
   if (!getSfxEnabled() || isReducedMotion()) return false;
-  if (!fromUserGesture && !hasSfxUnlockedBefore()) return false;
 
   const ctx = ensureAudioContext();
   if (!ctx) return false;
@@ -118,7 +146,12 @@ export async function playIntroSfx(
 
   try {
     if (ctx.state === "suspended") {
-      await ctx.resume();
+      // Trên Chrome/Safari khi chặn tự phát, ctx.resume() có thể treo vô hạn nếu không kèm giới hạn chờ.
+      const waitMs = fromUserGesture ? 400 : 80;
+      await Promise.race([
+        ctx.resume().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, waitMs)),
+      ]);
     }
   } catch {
     return false;

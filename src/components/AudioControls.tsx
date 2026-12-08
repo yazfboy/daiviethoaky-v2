@@ -26,7 +26,7 @@ export function useVoiceState() {
   return useSyncExternalStore(subscribeVoice, getVoiceSnapshot, getServerVoiceSnapshot);
 }
 
-/** Nút tắt/bật tiếng hiệu ứng rồng & lửa ở chân trang chủ (không tải trước file tiếng nào). */
+/** Nút loa nhỏ gọn tắt/bật tiếng hiệu ứng ở chân trang chủ (mặc định bật, không tải trước file tiếng nào). */
 export function HomeSfxToggle({ className = "" }: { className?: string }) {
   const { sfx } = useAudioPrefs();
   const toggle = () => {
@@ -41,19 +41,19 @@ export function HomeSfxToggle({ className = "" }: { className?: string }) {
       onClick={toggle}
       aria-pressed={sfx}
       aria-label={sfx ? "Tắt tiếng hiệu ứng rồng và lửa" : "Bật tiếng hiệu ứng rồng và lửa"}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition active:scale-[0.97] ${
+      title={sfx ? "Tiếng hiệu ứng: đang bật (bấm để tắt)" : "Tiếng hiệu ứng: đang tắt (bấm để bật)"}
+      className={`inline-flex h-11 w-11 items-center justify-center rounded-full border transition active:scale-[0.96] ${
         sfx
-          ? "border-dong/60 text-quy hover:border-quy hover:bg-quy/10"
+          ? "border-dong/50 text-quy hover:border-quy hover:bg-quy/10"
           : "border-then-line text-cream-muted hover:border-dong/60 hover:text-cream"
       } ${className}`}
     >
-      <SpeakerIcon on={sfx} />
-      <span>{sfx ? "Tiếng hiệu ứng: Bật" : "Tiếng hiệu ứng: Tắt"}</span>
+      <SpeakerIcon on={sfx} className="h-4 w-4 shrink-0" />
     </button>
   );
 }
 
-/** Hai nút điều khiển độc lập ở thanh phụ màn chat: tiếng hiệu ứng và công tắc giọng đọc (AC3, AC6, AC8). */
+/** Hai nút điều khiển độc lập ở thanh phụ màn chat: nút loa gọn cho hiệu ứng và công tắc giọng đọc (AC3, AC6, AC8). */
 export function ChatAudioBar() {
   const { sfx, tts } = useAudioPrefs();
   const voice = useVoiceState();
@@ -82,15 +82,14 @@ export function ChatAudioBar() {
         onClick={toggleSfx}
         aria-pressed={sfx}
         aria-label={sfx ? "Tắt tiếng hiệu ứng rồng và lửa" : "Bật tiếng hiệu ứng rồng và lửa"}
-        className={`inline-flex min-h-9 items-center gap-1.5 rounded border px-2.5 text-[12.5px] transition active:scale-[0.97] ${
+        title={sfx ? "Tiếng hiệu ứng: đang bật (bấm để tắt)" : "Tiếng hiệu ứng: đang tắt (bấm để bật)"}
+        className={`inline-flex h-9 w-9 items-center justify-center rounded border transition active:scale-[0.96] ${
           sfx
             ? "border-line bg-scroll text-ink hover:border-ink-soft"
             : "border-line/70 bg-transparent text-ink-faint hover:border-line hover:text-ink-soft"
         }`}
       >
-        <SpeakerIcon on={sfx} />
-        <span className="hidden sm:inline">Hiệu ứng:</span>
-        <span>{sfx ? "Bật" : "Tắt"}</span>
+        <SpeakerIcon on={sfx} className="h-4 w-4 shrink-0" />
       </button>
 
       <button

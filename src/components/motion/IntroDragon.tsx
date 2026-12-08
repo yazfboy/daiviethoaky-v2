@@ -119,10 +119,10 @@ export function IntroDragon() {
       onClick={toggleIntroSound}
       aria-pressed={soundOn}
       aria-label={soundOn ? "Tắt tiếng mở đầu" : "Bật tiếng mở đầu"}
+      title={soundOn ? "Tắt tiếng mở đầu" : "Bật tiếng mở đầu"}
       className="intro-audio-btn on-then"
     >
       <IntroSpeakerMark on={soundOn} />
-      <span>{soundOn ? "Tắt tiếng" : "Bật tiếng"}</span>
     </button>
   );
 }
