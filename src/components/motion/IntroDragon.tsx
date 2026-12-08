@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { setSfxEnabled } from "@/lib/client/audioPrefs";
-import { playIntroSfx, stopIntroSfx, unlockAudioContext } from "@/lib/client/sfxPlayer";
+import { playIntroSfx, probeIntroAutoplay, stopIntroSfx, unlockAudioContext } from "@/lib/client/sfxPlayer";
 import { whenLoaded } from "./afterLoad";
 import { bayIntro, dungBay, nap } from "./rong/dieuKhien";
 
@@ -37,8 +37,17 @@ export function IntroDragon() {
     }
 
     setIntroActive(true);
+    let alive = true;
+    // Thử mở khóa sớm ngay ở t = 0: nếu trình duyệt cho tự phát thì bật biểu tượng loa và nạp sẵn tiếng ngay.
+    void probeIntroAutoplay().then((allowed) => {
+      if (alive && allowed) {
+        wantSoundRef.current = true;
+        setSoundOn(true);
+      }
+    });
     let cho: ReturnType<typeof setTimeout> | undefined;
     const onDone = () => {
+      alive = false;
       dungBay();
       stopIntroSfx(0.12);
       setIntroActive(false);
@@ -81,6 +90,7 @@ export function IntroDragon() {
     });
 
     return () => {
+      alive = false;
       clearTimeout(cho);
       window.removeEventListener("dvhk-intro-done", onDone);
       stopIntroSfx(0.08);

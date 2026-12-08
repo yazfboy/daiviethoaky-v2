@@ -125,6 +125,30 @@ function stopGroup(group: ActiveGroup | null, fadeSec = 0): void {
 }
 
 /**
+ * Kiểm tra sớm ở t = 0 của intro xem trình duyệt có cho phép tự phát tiếng hay không.
+ * Nếu cho phép: nạp sẵn 2 file hiệu ứng ngay từ lúc hiện logo để rồng gầm đúng mốc 0,95 s không bị trễ.
+ * Nếu bị chặn: trả false trong ≤ 80 ms, không tải file tiếng nào (giữ sạch AC2 & AC9).
+ */
+export async function probeIntroAutoplay(): Promise<boolean> {
+  if (!getSfxEnabled() || isReducedMotion()) return false;
+  const ctx = ensureAudioContext();
+  if (!ctx) return false;
+  try {
+    if (ctx.state === "suspended") {
+      await Promise.race([
+        ctx.resume().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 80)),
+      ]);
+    }
+  } catch {
+    return false;
+  }
+  if (ctx.state !== "running") return false;
+  void loadBuffers(ctx);
+  return true;
+}
+
+/**
  * Phát tiếng rồng + lửa cho cảnh intro, khớp mốc thời gian hiện tại của bộ máy rồng.
  * Luôn thử mở mặc định khi SFX đang bật:
  * - Nếu trình duyệt cho phép tự phát (hoặc gọi từ cử chỉ bấm nút loa): phát ngay lập tức.
