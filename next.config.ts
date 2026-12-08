@@ -19,7 +19,14 @@ const nextConfig: NextConfig = {
   // Không gửi source map phía trình duyệt ở bản build.
   productionBrowserSourceMaps: false,
   async headers() {
-    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: CSP }] }];
+    return [
+      { source: "/:path*", headers: [{ key: "Content-Security-Policy", value: CSP }] },
+      // Logo, rồng, chân dung (Phase 9): hình tĩnh, cho trình duyệt giữ 7 ngày. Đổi hình thì đổi tên file.
+      {
+        source: "/:dir(nhan-dien|rong|chan-dung)/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+      },
+    ];
   },
 };
 

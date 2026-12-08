@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LazyMotion, MotionConfig, m, useReducedMotion } from "motion/react";
 import { whenLoaded } from "./afterLoad";
+import { bayVao, moMan, sanSang } from "./rong/dieuKhien";
 import { DrumBackdrop } from "./DrumBackdrop";
 import {
   createContext,
@@ -46,6 +47,8 @@ let firstPaintDone = false;
 /**
  * Chuyển trang hai chiều: trang cũ lui đi (mờ + trượt nhẹ theo hướng đi), xong mới đổi route;
  * trang mới hiện lên theo hướng ngược lại. Nút Back của trình duyệt chỉ có pha hiện lên.
+ * Từ màn chính vào trò chuyện (Phase 9): rồng bay quét qua, lửa phủ kín màn hình rồi mới đổi route, màn chat dựng xong thì
+ * lửa cháy lộ ra (tổng tối đa 1,2 s). Rồng chưa nạp xong hoặc máy không có GPU thì dùng kiểu mờ + trượt ở trên.
  * Giảm chuyển động: đổi trang tức thì.
  */
 export function PageTransitionProvider({ children }: { children: React.ReactNode }) {
@@ -54,6 +57,9 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
   const reduce = useReducedMotion();
   const [pending, setPending] = useState<string | null>(null);
   const pendingRef = useRef<string | null>(null);
+  /** Đang chuyển cảnh bằng rồng: trang cũ và trang mới đứng yên, lửa lo phần che. */
+  const [dragon, setDragon] = useState(false);
+  const dragonRef = useRef(false);
 
   useEffect(() => {
     firstPaintDone = true;
@@ -63,6 +69,8 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     pendingRef.current = null;
     setPending(null);
+    // Màn chat đã dựng: đợi trình duyệt vẽ xong một khung rồi mới cho lửa cháy lộ ra.
+    if (dragonRef.current) requestAnimationFrame(() => requestAnimationFrame(moMan));
   }, [pathname]);
 
   // Phòng khi route không đổi (lỗi mạng...): sau 4 s hiện lại trang hiện tại.
@@ -71,6 +79,7 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
     const t = setTimeout(() => {
       pendingRef.current = null;
       setPending(null);
+      if (dragonRef.current) moMan();
     }, 4000);
     return () => clearTimeout(t);
   }, [pending]);
@@ -83,13 +92,30 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
         return;
       }
       pendingRef.current = href;
+      if (sceneOf(pathname) === "hero" && sceneOf(href) === "chat" && sanSang()) {
+        const html = document.documentElement;
+        bayVao((s) => {
+          if (s === "covered") {
+            dragonRef.current = true;
+            html.dataset.rong = "1";
+            setDragon(true);
+            setPending(href);
+            router.push(href);
+          } else if (s === "end") {
+            dragonRef.current = false;
+            delete html.dataset.rong;
+            setDragon(false);
+          }
+        });
+        return;
+      }
       setPending(href);
       setTimeout(() => router.push(href), EXIT_S * 1000);
     },
     [pathname, reduce, router],
   );
 
-  const leaving = pending !== null && pending !== pathname && !reduce;
+  const leaving = pending !== null && pending !== pathname && !reduce && !dragon;
   const scene = sceneOf(pending ?? pathname);
   // Hướng đi: vào màn chat là "tiến" (trang cũ lui lên, trang mới từ dưới lên), về trang chủ là "lùi".
   const forward = sceneOf(pending ?? pathname) === "chat";
@@ -103,7 +129,7 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
           <m.div
             key={pathname}
             className="flex min-h-dvh flex-col"
-            initial={reduce || !firstPaintDone ? false : { opacity: 0, y: forward ? 18 : -14, scale: forward ? 1 : 0.985 }}
+            initial={reduce || dragon || !firstPaintDone ? false : { opacity: 0, y: forward ? 18 : -14, scale: forward ? 1 : 0.985 }}
             animate={
               leaving
                 ? { opacity: 0, y: forward ? -14 : 18, transition: { duration: EXIT_S, ease: [0.4, 0, 1, 1] } }

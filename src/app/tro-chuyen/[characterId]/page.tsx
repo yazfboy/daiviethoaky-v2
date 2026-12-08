@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ChatScreen } from "@/components/ChatScreen";
+import { Portrait } from "@/components/Portrait";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { CHARACTERS, getCharacter } from "@/lib/characters";
 
@@ -17,9 +18,7 @@ export default async function ChatPage({ params }: { params: Promise<{ character
     // Vào thẳng bằng URL của nhân vật chưa mở: không cho chat.
     return (
       <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-4 text-center">
-        <span className="seal seal-vuong h-16 w-16 text-2xl opacity-70" aria-hidden>
-          {character.seal}
-        </span>
+        <Portrait character={character} className="h-40 w-32" />
         <h1 className="font-display mt-4 text-3xl">{character.name}</h1>
         <p className="mt-2 text-lg text-ink-soft">Phần trò chuyện với {character.name} chưa làm xong.</p>
         <TransitionLink href="/" className="mt-6 inline-flex min-h-11 items-center text-cinnabar underline underline-offset-4">

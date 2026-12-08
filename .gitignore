@@ -44,3 +44,8 @@ docs/phase6/quay-man-hinh/
 
 # ban quay man hinh Phase 8 (sa ban) gui chu du an, khong dua vao git
 docs/phase8/quay-man-hinh/
+
+# ban quay man hinh va ban xem thu Phase 9 gui chu du an, khong dua vao git
+docs/phase9/quay-man-hinh/
+docs/phase9/de-xuat/*
+!docs/phase9/de-xuat/chan-dung-3-huong.jpg

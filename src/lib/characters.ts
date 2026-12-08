@@ -11,8 +11,6 @@ export interface Character {
   years: string;
   /** Một dòng giới thiệu trên thẻ chọn nhân vật. */
   intro: string;
-  /** Chữ in trên ấn triện của thẻ. */
-  seal: string;
   available: boolean;
   /** Lời chào mở đầu (nhân vật nói trước). Chỉ cần cho nhân vật đã mở. */
   greeting?: string;
@@ -25,7 +23,6 @@ export const CHARACTERS: Character[] = [
     title: "Ngô Vương",
     years: "898 – 944",
     intro: "Phá quân Nam Hán trên sông Bạch Đằng năm 938, mở ra thời tự chủ lâu dài.",
-    seal: "Ngô",
     available: true,
     greeting:
       "Ta là Ngô Quyền, người Đường Lâm. Mùa đông năm ngoái ta cắm cọc trên sông Bạch Đằng, đợi con nước rút " +
@@ -39,7 +36,6 @@ export const CHARACTERS: Character[] = [
     title: "Hưng Đạo Vương",
     years: "? – 1300",
     intro: "Quốc công Tiết chế, thống lĩnh quân Đại Việt đánh lui quân Nguyên Mông năm 1285 và 1288.",
-    seal: "Trần",
     available: true,
     greeting:
       "Ta là Trần Quốc Tuấn, người đời quen gọi là Hưng Đạo Vương. Nay tuổi đã cao, ta lui về Vạn Kiếp, " +
@@ -53,7 +49,6 @@ export const CHARACTERS: Character[] = [
     title: "Ức Trai",
     years: "1380 – 1442",
     intro: "Mưu sĩ của khởi nghĩa Lam Sơn, người viết Bình Ngô đại cáo.",
-    seal: "Nguyễn",
     available: true,
     greeting:
       "Lão phu là Nguyễn Trãi, hiệu Ức Trai. Nay tuổi gần sáu mươi, xin về núi Côn Sơn, " +
@@ -67,7 +62,6 @@ export const CHARACTERS: Character[] = [
     title: "Hoàng đế Quang Trung",
     years: "1753 – 1792",
     intro: "Thủ lĩnh Tây Sơn, đại phá quân Thanh mùa xuân Kỷ Dậu 1789.",
-    seal: "Quang",
     available: true,
     greeting:
       "Trẫm là Quang Trung, người đất Tây Sơn. Mùa xuân năm Kỷ Dậu, trẫm đem quân ra Bắc, " +

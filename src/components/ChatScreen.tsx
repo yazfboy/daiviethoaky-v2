@@ -27,7 +27,7 @@ import { saBanCode } from "@/lib/saBan/catalog";
 import { hasSaBanData, loadSaBan } from "@/lib/saBan/load";
 import type { SaBanRef } from "@/lib/saBan/types";
 import { cleanModelText } from "@/lib/text";
-import { HOME_PANELS } from "@/lib/ui/homeCopy";
+import { Portrait } from "@/components/Portrait";
 
 interface UiMessage extends StoredMessage {
   /** streaming: đang chạy chữ; error: bị lỗi giữa chừng (không lưu vào lịch sử). */
@@ -631,23 +631,19 @@ export function ChatScreen({ character }: { character: Character }) {
     <div className="flex h-dvh flex-col">
       {/* Thanh đầu: sơn then, nền đặc (không kính mờ). */}
       <header className="lacquer-bar on-then shrink-0">
-        <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5">
+        <div className="mx-auto flex max-w-6xl items-center gap-1 px-1.5 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5">
           <TransitionLink
             href="/"
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded px-2 text-sm text-cream-muted transition-colors hover:text-quy"
             aria-label="Về trang chọn nhân vật"
           >
             <BackMark />
+            <img src="/nhan-dien/logo-nho.webp" alt="" width={224} height={224} className="hidden h-11 w-11 sm:block" />
             <span className="hidden sm:inline">Chọn người khác</span>
           </TransitionLink>
-          <span
-            aria-hidden
-            className={`seal seal-${HOME_PANELS[character.id].seal} hidden h-10 w-10 shrink-0 text-[13px] sm:inline-grid`}
-          >
-            {character.seal}
-          </span>
+          <Portrait character={character} face className="h-10 w-9 shrink-0 sm:h-12 sm:w-11" />
           <div className="min-w-0 flex-1">
-            <h1 className="font-display truncate text-xl leading-tight text-quy sm:text-2xl">{character.name}</h1>
+            <h1 className="font-display truncate text-[1.05rem] leading-tight text-quy sm:text-2xl">{character.name}</h1>
             <p className="truncate text-[13px] text-cream-muted">{character.title}</p>
           </div>
           {confirmReset ? (
@@ -671,7 +667,7 @@ export function ChatScreen({ character }: { character: Character }) {
             <button
               type="button"
               onClick={() => (messages.length === 0 && !error ? resetConversation() : setConfirmReset(true))}
-              className="min-h-11 shrink-0 rounded-md border border-dong/60 px-2.5 text-[13px] text-quy transition hover:border-quy hover:bg-quy/10 active:scale-[0.97] sm:px-3 sm:text-sm"
+              className="min-h-11 shrink-0 rounded-md border border-dong/60 px-2 text-[13px] text-quy transition hover:border-quy hover:bg-quy/10 active:scale-[0.97] sm:px-3 sm:text-sm"
             >
               Cuộc trò chuyện mới
             </button>

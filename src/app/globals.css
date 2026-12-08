@@ -105,6 +105,16 @@ body {
   --ring: var(--color-quy);
 }
 
+/* Chân dung cắt sát khuôn mặt cho cỡ nhỏ (đầu màn chat, thẻ nhân vật trên điện thoại). */
+@utility portrait-face {
+  & img {
+    width: 165%;
+    max-width: none;
+    height: auto;
+    margin-left: -38%;
+  }
+}
+
 /* Lớp components: class tiện ích của Tailwind (vd hidden, sm:flex) vẫn đè được các class dưới đây. */
 @layer components {
 /* ------------------------------------------------------------------ */
@@ -229,7 +239,7 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* Intro: chỉ CSS, do script trong <head> bật/tắt qua html[data-intro]  */
+/* Intro: logo hiện bằng CSS, rồng lửa vẽ trên .rong-canvas (Phase 9)    */
 /* ------------------------------------------------------------------ */
 
 .intro {
@@ -239,123 +249,34 @@ body {
   z-index: 100;
   pointer-events: none;
   place-items: center;
-  background:
-    radial-gradient(circle at 50% 46%, rgba(201, 164, 92, 0.16), transparent 42%),
-    var(--color-then);
-  color: var(--color-quy);
+  background: var(--color-then);
 }
+/* Lúc rồng bay (fly, burn) khung vẽ đã có logo nên lớp này ẩn. */
 html[data-intro="play"] .intro,
-html[data-intro="out"] .intro {
-  display: grid;
-}
+html[data-intro="out"] .intro,
 html[data-intro="skip-out"] .intro {
   display: grid;
-  pointer-events: none;
-  animation: intro-fade 0.15s ease forwards;
 }
 html[data-intro="out"] .intro {
-  pointer-events: none;
   animation: intro-fade 0.6s ease forwards;
 }
-.intro-core {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(86vw, 640px);
+html[data-intro="skip-out"] .intro,
+html[data-intro="skip-out"] .rong-canvas {
+  animation: intro-fade 0.15s ease forwards;
+}
+/* Bỏ qua giữa lúc rồng bay: chỉ khung vẽ mờ đi, không hiện lại logo tĩnh. */
+html[data-intro="skip-out"]:has(.rong-canvas[data-on]) .intro {
+  display: none;
+}
+.intro-logo {
+  width: min(86vw, 86svh, 760px);
+  height: auto;
   aspect-ratio: 1;
+  animation: intro-logo 0.45s ease-out backwards;
 }
-.intro-star {
-  position: absolute;
-  width: 34%;
-  height: 34%;
-  opacity: 0;
-  animation:
-    intro-star 0.5s var(--ease-brush) forwards,
-    drum-turn 30s linear infinite;
-}
-.intro-ring {
-  position: absolute;
-  width: 30%;
-  aspect-ratio: 1;
-  border: 1.5px solid var(--color-dong);
-  border-radius: 50%;
-  opacity: 0;
-  animation: intro-ring 1s ease-out var(--d, 0.3s) forwards;
-}
-.intro-line {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  margin-top: 64%;
-}
-/* Nét cọ: một dải màu then có mép mờ trượt sang phải để lộ chữ. Chỉ animate transform (compositor). */
-.intro-title {
-  position: relative;
-  overflow: hidden;
-  padding: 0 0.1em;
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 8vw, 4.6rem);
-  line-height: 1.2;
-  white-space: nowrap;
-  color: var(--color-quy);
-}
-.intro-title::after {
-  content: "";
-  position: absolute;
-  inset: 0 -40% 0 -10%;
-  background: linear-gradient(90deg, transparent, var(--color-then) 22%);
-  animation: intro-brush 1.2s var(--ease-brush) 0.6s forwards;
-}
-.intro-seal {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: clamp(3rem, 11vw, 4.4rem);
-  aspect-ratio: 1;
-  padding: 0.2rem;
-  background: var(--color-seal);
-  color: var(--color-seal-ink);
-  font-family: var(--font-display);
-  font-size: clamp(0.95rem, 3.4vw, 1.3rem);
-  line-height: 1.05;
-  text-align: center;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 2px var(--color-seal), inset 0 0 0 3.5px var(--color-seal-ink);
-  opacity: 0;
-  transform: scale(1.7) rotate(-14deg);
-  animation: intro-stamp 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) 1.8s forwards;
-}
-
-@keyframes intro-star {
+@keyframes intro-logo {
   from {
     opacity: 0;
-    scale: 0.5;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
-}
-@keyframes intro-ring {
-  0% {
-    opacity: 0.7;
-    transform: scale(0.4);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(3.2);
-  }
-}
-@keyframes intro-brush {
-  to {
-    transform: translateX(110%);
-  }
-}
-@keyframes intro-stamp {
-  to {
-    opacity: 1;
-    transform: scale(1) rotate(-5deg);
   }
 }
 @keyframes intro-fade {
@@ -363,6 +284,25 @@ html[data-intro="out"] .intro {
     opacity: 0;
     visibility: hidden;
   }
+}
+.rong-canvas {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 101;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rong-canvas[data-on] {
+  display: block;
+}
+/* Đổi trang sau màn lửa: nền đổi tức thì, không để lộ lúc nền đang chuyển màu. */
+html[data-rong] .drum-stage,
+html[data-rong] .drum-stage::before,
+html[data-rong] .drum-stage::after,
+html[data-rong] .drum-layer {
+  transition: none !important;
 }
 
 /* ------------------------------------------------------------------ */
@@ -416,10 +356,6 @@ html[data-intro="out"] .intro {
   outline: 2px solid var(--color-quy);
   outline-offset: 3px;
 }
-.panel:hover .panel-seal,
-.panel:focus-within .panel-seal {
-  transform: rotate(var(--seal-rot, -4deg)) scale(1.06);
-}
 .panel:hover .panel-go,
 .panel:focus-within .panel-go {
   color: var(--color-quy);
@@ -452,7 +388,8 @@ html[data-intro="out"] .intro {
 }
 
 /* Khi intro đang chạy, tứ bình đứng chờ; intro tắt thì mới mở ra. */
-html[data-intro="play"] .panel-enter {
+html[data-intro="play"] .panel-enter,
+html[data-intro="fly"] .panel-enter {
   animation-play-state: paused;
 }
 
@@ -463,8 +400,20 @@ html[data-intro="play"] .panel-enter {
   }
 }
 
-/* Ấn triện: mỗi người một dáng. */
-.panel-seal,
+/* Chân dung (Phase 9): tấm sơn mài nhỏ viền vàng mảnh, nền ảnh trùng màu then. */
+.portrait {
+  display: block;
+  overflow: hidden;
+  background: var(--color-then);
+  box-shadow: 0 0 0 1px rgba(201, 164, 92, 0.6);
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+/* Ấn "Cẩn" trên tờ thiếp xác nhận. */
 .seal {
   display: inline-grid;
   place-items: center;
@@ -473,31 +422,11 @@ html[data-intro="play"] .panel-enter {
   font-family: var(--font-display);
   line-height: 1;
   transform: rotate(var(--seal-rot, -4deg));
-  transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 .seal-vuong {
   border-radius: 2px;
   box-shadow: inset 0 0 0 2px var(--color-seal), inset 0 0 0 3.5px var(--color-seal-ink);
 }
-.seal-kep {
-  border-radius: 5px;
-  box-shadow:
-    inset 0 0 0 1.5px var(--color-seal-ink),
-    inset 0 0 0 4px var(--color-seal),
-    inset 0 0 0 5px var(--color-seal-ink);
-  --seal-rot: 3deg;
-}
-.seal-tron {
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--color-seal), inset 0 0 0 3.5px var(--color-seal-ink);
-  --seal-rot: -2deg;
-}
-.seal-doc {
-  border-radius: 2px 2px 10px 10px;
-  box-shadow: inset 0 0 0 3px var(--color-seal-ink);
-  --seal-rot: 5deg;
-}
-
 /* ------------------------------------------------------------------ */
 /* Màn chat                                                             */
 /* ------------------------------------------------------------------ */
@@ -645,7 +574,8 @@ html[data-consent="1"] .consent-gate-ssr {
 /* ------------------------------------------------------------------ */
 
 @media (prefers-reduced-motion: reduce) {
-  .intro {
+  .intro,
+  .rong-canvas {
     display: none !important;
   }
   .drum-layer svg,
@@ -654,7 +584,6 @@ html[data-consent="1"] .consent-gate-ssr {
   .pulse-star::after,
   .panel-enter,
   .stamp-in,
-  .intro-title::after,
   .caret::after,
   .consent-sheet,
   .fade-in {
@@ -666,8 +595,6 @@ html[data-consent="1"] .consent-gate-ssr {
   .drum-layer,
   .drum-layer svg,
   .panel,
-  .panel-seal,
-  .seal,
   .panel-go {
     transition: none !important;
   }

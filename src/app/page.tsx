@@ -1,6 +1,7 @@
 import { AiNotice } from "@/components/AiNotice";
 import { DataNoticeLink } from "@/components/DataNoticeLink";
 import { Emblem } from "@/components/home/Emblem";
+import { Portrait } from "@/components/Portrait";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { CHARACTERS, type Character } from "@/lib/characters";
 import { HOME_PANELS, HOME_TEXT } from "@/lib/ui/homeCopy";
@@ -9,10 +10,20 @@ export default function HomePage() {
   return (
     <main className="on-then flex min-h-dvh flex-col text-cream">
       <div className="mx-auto grid w-full max-w-[1560px] flex-1 content-start gap-7 px-5 pt-7 pb-6 sm:px-8 sm:pt-12 lg:px-12 lg:py-12 xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] xl:content-center xl:gap-14 xl:py-10 2xl:grid-cols-[minmax(0,6fr)_minmax(0,8fr)] 2xl:px-20">
-        <header className="xl:-mt-[10vh]">
-          <h1 className="font-display text-[2.7rem] leading-[1.05] text-quy sm:text-6xl 2xl:text-[4.6rem]">
-            {HOME_TEXT.title}
-          </h1>
+        <header className="xl:-mt-[4vh]">
+          <div className="flex items-center gap-3 sm:gap-5 xl:flex-col xl:items-start xl:gap-4">
+            {/* Tên app đã có trong h1 bên cạnh nên logo để alt trống. */}
+            <img
+              src="/nhan-dien/logo-nho.webp"
+              alt=""
+              width={224}
+              height={224}
+              className="h-auto w-[4.6rem] shrink-0 sm:w-28 xl:-ml-2 xl:w-36"
+            />
+            <h1 className="font-display text-[2.05rem] leading-[1.05] text-quy sm:text-6xl 2xl:text-[4.6rem]">
+              {HOME_TEXT.title}
+            </h1>
+          </div>
           <p className="mt-4 max-w-[34rem] text-[1.05rem] leading-relaxed text-cream sm:text-lg 2xl:text-xl">
             {HOME_TEXT.lead}
           </p>
@@ -50,16 +61,18 @@ function Panel({ character: c, index }: { character: Character; index: number })
         <p className="font-display text-[2rem] leading-none text-quy sm:text-[2.4rem] lg:text-5xl xl:text-[2.8rem] 2xl:text-[3.6rem]">
           {p.year}
         </p>
-        <p className="mt-2 hidden text-[15px] text-cream-muted sm:block">{p.event}</p>
+        <p className="mt-2 hidden text-sm whitespace-nowrap text-cream-muted sm:block 2xl:text-[15px]">{p.event}</p>
       </div>
 
-      <Emblem
-        kind={p.emblem}
-        className="mx-auto my-5 hidden w-[62%] max-w-36 text-dong opacity-90 sm:block lg:my-auto"
+      {/* Màn rộng: chân dung ở giữa tấm bình, hình trận đánh nhỏ ở góc dưới. Điện thoại: chân dung ở cuối hàng. */}
+      <Portrait
+        character={c}
+        faceOnPhone
+        className="order-last h-[4.6rem] w-[3.7rem] self-center sm:order-none sm:my-4 sm:h-[clamp(11rem,26vh,17rem)] sm:shrink-0 xl:h-[clamp(7rem,calc(62vh-20.5rem),14rem)] sm:w-full sm:self-stretch"
       />
 
-      <div className="min-w-0 sm:mt-auto">
-        <h2 className="font-display text-[1.4rem] leading-tight text-cream sm:text-2xl xl:text-[1.6rem] 2xl:text-[1.9rem]">
+      <div className="min-w-0">
+        <h2 className="font-display text-[1.4rem] leading-tight text-cream sm:text-2xl xl:text-[1.6rem] 2xl:text-[1.7rem]">
           {c.available ? (
             // Link "kéo giãn": lớp ::after phủ cả tấm bình nên bấm chỗ nào cũng vào, còn tên link chỉ là tên người.
             <TransitionLink
@@ -79,29 +92,20 @@ function Panel({ character: c, index }: { character: Character; index: number })
         </p>
       </div>
 
-      <div className="flex items-center gap-3 self-center sm:mt-5 sm:justify-between">
-        <span aria-hidden className={`panel-seal seal-${p.seal} ${sealSize(p.seal, c.seal)}`}>
-          {c.seal}
-        </span>
-        <span aria-hidden className="panel-go hidden text-[15px] whitespace-nowrap text-cream sm:inline">
+      <div className="hidden items-center justify-between gap-2 pt-4 sm:mt-auto sm:flex">
+        <Emblem kind={p.emblem} className="h-11 w-11 shrink-0 text-dong opacity-90" />
+        <span aria-hidden className="panel-go text-[15px] whitespace-nowrap text-cream">
           {HOME_TEXT.go}
         </span>
       </div>
     </>
   );
 
-  const cls = `panel panel-enter tone-${p.tone} grid grid-cols-[4.1rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3.5 sm:flex sm:min-h-[26rem] sm:flex-col sm:items-stretch sm:px-4 sm:py-6 xl:h-[min(70vh,40rem)] lg:px-5 2xl:px-6`;
+  const cls = `panel panel-enter tone-${p.tone} grid grid-cols-[4.1rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3.5 sm:flex sm:min-h-[26rem] sm:flex-col sm:items-stretch sm:px-4 sm:py-6 xl:min-h-[min(70vh,40rem)] 2xl:px-5`;
 
   return (
     <article className={`${cls} ${c.available ? "cursor-pointer" : "opacity-60"}`} style={style}>
       {inner}
     </article>
   );
-}
-
-/** Cỡ ấn: ấn dọc hẹp và cao; chữ dài (vd "Nguyễn") thì nhỏ lại cho vừa lòng ấn. */
-function sealSize(shape: string, text: string): string {
-  const box = shape === "doc" ? "h-14 w-11" : shape === "tron" ? "h-[3.4rem] w-[3.4rem]" : "h-12 w-12";
-  const font = text.length > 4 ? "text-[11.5px]" : text.length > 3 ? "text-[13px]" : "text-[15px]";
-  return `${box} ${font}`;
 }
