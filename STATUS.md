@@ -10,7 +10,7 @@
 - Phase 6 (motion & humanize): **Đã xong** (QA: PASS AC lần 2)
 - Phase 7 (ổn định, giới hạn tần suất, 18+, chỉ mục YouTube Data API, Render + cổng github.io): **Đã xong** (merge `ac1adce`; QA lần 1 PASS AC (Local), lần 2 kiểm trên URL public sau khi chuyển Oregon; chủ dự án chốt 06/12/2026; AC1 đổi "vùng Singapore" thành "vùng Oregon", chủ dự án duyệt)
 - Phase 8 (sa bàn trận đánh động thay video): **QA PASS AC lần 2 (07/12/2026, chạy ở máy)**; còn mở AC10 (demo 2 lần trên Render) và các phần vẽ tranh mới, chờ hạn mức Cloudflare
-- Phase 9 (logo DVHK, intro rồng lửa, rồng chuyển cảnh, chân dung): **Đã xong** trên nhánh `phase-9` (QA PASS AC lần 1, chủ dự án duyệt AC9 ngày 08/12/2026); CHƯA merge `main`, chờ AC10 Phase 8
+- Phase 9 (logo DVHK, intro rồng lửa, rồng chuyển cảnh, chân dung): **Đã xong** (QA PASS AC lần 1, chủ dự án duyệt AC9 và cho merge `main` ngày 08/12/2026, trước khi Phase 8 đóng AC10)
 
 ## Stack & Lệnh chạy
 - Next.js 16.4 (App Router, Route Handler) + React 19 + TypeScript 7; Node 24 (`.node-version`, tối thiểu 20.9); Tailwind CSS 4 (class riêng trong `@layer components`); `motion` 15 (`motion/react`, LazyMotion + `m`); font tiêu đề Hina Mincho tự host (`public/fonts`), chữ thường Literata qua `next/font`
