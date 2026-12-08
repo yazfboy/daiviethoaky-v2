@@ -22,6 +22,7 @@ export const DEFAULT_RULES: Record<RateFlow, FlowRules> = {
   chat: { session: [{ max: 6, windowSec: 60 }, { max: 60, windowSec: 3600 }], ip: [{ max: 40, windowSec: 60 }, { max: 400, windowSec: 3600 }] },
   director: { session: [{ max: 8, windowSec: 60 }, { max: 80, windowSec: 3600 }], ip: [{ max: 60, windowSec: 60 }] },
   painting: { session: [{ max: 3, windowSec: 600 }, { max: 8, windowSec: 3600 }], ip: [{ max: 10, windowSec: 600 }] },
+  tts: { session: [{ max: 12, windowSec: 60 }, { max: 90, windowSec: 3600 }], ip: [{ max: 60, windowSec: 60 }, { max: 450, windowSec: 3600 }] },
 };
 
 function parseRules(list: string): Rule[] | null {

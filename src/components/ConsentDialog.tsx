@@ -92,6 +92,10 @@ export function ConsentDialog({
             này để cải tiến sản phẩm của họ, nên bạn{" "}
             <strong className="font-semibold text-ink">đừng gõ họ tên, số điện thoại, địa chỉ hay chuyện riêng tư</strong>.
           </p>
+          <p>
+            Giọng đọc nhân vật do AI tạo. Khi bạn bật giọng đọc, lời đáp của nhân vật được gửi tới Google Gemini TTS (dịch vụ
+            chuyển chữ thành tiếng của Google) để đọc thành tiếng.
+          </p>
           <p>Lịch sử trò chuyện chỉ nằm trong trình duyệt này, máy chủ không lưu lại.</p>
           <p>Chân dung là tranh minh họa, không phải chân dung thật.</p>
           <p className="text-ink">Trang dành cho người từ 18 tuổi trở lên.</p>

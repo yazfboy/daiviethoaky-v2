@@ -7,7 +7,7 @@ export const SESSION_COOKIE = "dvhk_sid";
 export const CONSENT_MAX_AGE_SEC = 365 * 24 * 3600;
 
 /** Các luồng có giới hạn tần suất. */
-export type RateFlow = "chat" | "director" | "painting";
+export type RateFlow = "chat" | "director" | "painting" | "tts";
 
 /** Thân phản hồi HTTP 429 (kèm header Retry-After). */
 export interface RateLimitedBody {
@@ -33,5 +33,7 @@ export function rateLimitMessage(flow: RateFlow, sec: number): string {
       return `Lượt này không có minh họa vì câu hỏi đến liền nhau. Chừng ${w} nữa sẽ có lại.`;
     case "painting":
       return `Tranh AI tạm nghỉ, khoảng ${w} nữa mới vẽ tiếp.`;
+    case "tts":
+      return "Giọng đọc tạm nghỉ.";
   }
 }

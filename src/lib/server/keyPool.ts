@@ -73,7 +73,7 @@ export function parseKeys(raw: string | undefined): string[] {
   return [...seen];
 }
 
-const globalForPool = globalThis as unknown as { __dvhkKeyPool?: KeyPool };
+const globalForPool = globalThis as unknown as { __dvhkKeyPool?: KeyPool; __dvhkTtsKeyPool?: KeyPool };
 
 /** Pool dùng chung trong tiến trình server (giữ qua các lần hot-reload ở chế độ dev). */
 export function getKeyPool(): KeyPool {
@@ -81,4 +81,16 @@ export function getKeyPool(): KeyPool {
     globalForPool.__dvhkKeyPool = new KeyPool(parseKeys(process.env.GEMINI_API_KEYS));
   }
   return globalForPool.__dvhkKeyPool;
+}
+
+/**
+ * Pool riêng cho giọng đọc TTS (Phase 10): ưu tiên TTS_GEMINI_API_KEYS nếu có, không thì dùng cùng danh sách
+ * GEMINI_API_KEYS nhưng giữ trạng thái nghỉ (cooldown) tách biệt để lỗi 429 của TTS không làm nghỉ khóa của chat.
+ */
+export function getTtsKeyPool(): KeyPool {
+  if (!globalForPool.__dvhkTtsKeyPool) {
+    const raw = process.env.TTS_GEMINI_API_KEYS?.trim() || process.env.GEMINI_API_KEYS;
+    globalForPool.__dvhkTtsKeyPool = new KeyPool(parseKeys(raw));
+  }
+  return globalForPool.__dvhkTtsKeyPool;
 }

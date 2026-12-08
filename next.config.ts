@@ -21,9 +21,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: [{ key: "Content-Security-Policy", value: CSP }] },
-      // Logo, rồng, chân dung (Phase 9): hình tĩnh, cho trình duyệt giữ 7 ngày. Đổi hình thì đổi tên file.
+      // Logo, rồng, chân dung (Phase 9) và file âm thanh tĩnh (Phase 10): cho trình duyệt giữ 7 ngày. Đổi file thì đổi tên.
       {
-        source: "/:dir(nhan-dien|rong|chan-dung)/:file*",
+        source: "/:dir(nhan-dien|rong|chan-dung|am-thanh)/:file*",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
       },
     ];

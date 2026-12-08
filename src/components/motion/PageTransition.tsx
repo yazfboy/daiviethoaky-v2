@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LazyMotion, MotionConfig, m, useReducedMotion } from "motion/react";
 import { whenLoaded } from "./afterLoad";
 import { bayVao, moMan, sanSang } from "./rong/dieuKhien";
+import { fadeOutEnterSfx, playEnterSfx, stopEnterSfx } from "@/lib/client/sfxPlayer";
 import { DrumBackdrop } from "./DrumBackdrop";
 import {
   createContext,
@@ -69,8 +70,15 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     pendingRef.current = null;
     setPending(null);
-    // Màn chat đã dựng: đợi trình duyệt vẽ xong một khung rồi mới cho lửa cháy lộ ra.
-    if (dragonRef.current) requestAnimationFrame(() => requestAnimationFrame(moMan));
+    // Màn chat đã dựng: đợi trình duyệt vẽ xong một khung rồi mới cho lửa cháy lộ ra và hạ dần tiếng rồng/lửa.
+    if (dragonRef.current) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          moMan();
+          fadeOutEnterSfx(0.32);
+        }),
+      );
+    }
   }, [pathname]);
 
   // Phòng khi route không đổi (lỗi mạng...): sau 4 s hiện lại trang hiện tại.
@@ -79,7 +87,10 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
     const t = setTimeout(() => {
       pendingRef.current = null;
       setPending(null);
-      if (dragonRef.current) moMan();
+      if (dragonRef.current) {
+        moMan();
+        fadeOutEnterSfx(0.32);
+      }
     }, 4000);
     return () => clearTimeout(t);
   }, [pending]);
@@ -94,6 +105,7 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
       pendingRef.current = href;
       if (sceneOf(pathname) === "hero" && sceneOf(href) === "chat" && sanSang()) {
         const html = document.documentElement;
+        playEnterSfx();
         bayVao((s) => {
           if (s === "covered") {
             dragonRef.current = true;
@@ -105,6 +117,7 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
             dragonRef.current = false;
             delete html.dataset.rong;
             setDragon(false);
+            stopEnterSfx();
           }
         });
         return;

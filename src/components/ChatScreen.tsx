@@ -3,6 +3,7 @@
 import { m } from "motion/react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AiNotice } from "@/components/AiNotice";
+import { ChatAudioBar, PlayIcon, StopIcon, useVoiceState } from "@/components/AudioControls";
 import { ConsentDialog } from "@/components/ConsentDialog";
 import { IllustrationPanel } from "@/components/IllustrationPanel";
 import { PulseStar } from "@/components/motion/DrumStar";
@@ -10,12 +11,23 @@ import { TransitionLink, usePageTransition } from "@/components/motion/PageTrans
 import { MAX_USER_MESSAGE_CHARS, type Character } from "@/lib/characters";
 import { errorMessage, type ChatErrorCode } from "@/lib/chatProtocol";
 import { checkHealth, onApiNotice, wakeServer } from "@/lib/client/apiStatus";
+import { getTtsEnabled } from "@/lib/client/audioPrefs";
 import { ClientChatError, streamChat } from "@/lib/client/chatClient";
 import { acceptConsent, forgetConsent, hasConsentCookie } from "@/lib/client/consent";
 import { preloadImage, requestShot } from "@/lib/client/directorClient";
 import { createPacer } from "@/lib/client/pacer";
 import { clearHistory, loadHistory, newId, saveHistory, type StoredMessage } from "@/lib/client/chatStorage";
 import { requestPainting } from "@/lib/client/paintingClient";
+import { unlockAudioContext } from "@/lib/client/sfxPlayer";
+import {
+  beginTurnStream,
+  GREETING_TURN_ID,
+  hasCachedTurnAudio,
+  playGreetingVoice,
+  playOrReplayTurn,
+  pushTurnText,
+  stopVoice,
+} from "@/lib/client/voicePlayer";
 import { getImage } from "@/lib/media/catalog";
 import { paintingUrl } from "@/lib/media/painting";
 import { isSmallTalk } from "@/lib/media/smallTalk";
@@ -106,6 +118,8 @@ export function ChatScreen({ character }: { character: Character }) {
   const [lostPaintings, setLostPaintings] = useState<Set<string> | null>(null);
   const restoredPaintingsRef = useRef(new Set<string>());
   const { navigate } = usePageTransition();
+  const voice = useVoiceState();
+  const greetingAutoPlayedRef = useRef<string | null>(null);
 
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
@@ -248,16 +262,30 @@ export function ChatScreen({ character }: { character: Character }) {
     );
   }, [messages, hydrated, character.id]);
 
-  // Hủy luồng chat, yêu cầu đạo diễn và vẽ tranh khi rời trang (kể cả đổi nhân vật).
+  // Hủy luồng chat, giọng đọc, yêu cầu đạo diễn và vẽ tranh khi rời trang (kể cả đổi nhân vật, AC6).
   useEffect(() => {
     const pJobs = paintingJobsRef.current;
     const dJobs = directorJobsRef.current;
     return () => {
       abortRef.current?.abort();
+      stopVoice({ clearPaused: true });
       for (const job of dJobs) job.abort();
       for (const job of pJobs) job.abort();
     };
-  }, []);
+  }, [character.id]);
+
+  // Nếu người dùng đã bật công tắc giọng đọc từ trước và mở cuộc trò chuyện mới: tự phát lời chào từ file thu sẵn (AC7).
+  useEffect(() => {
+    if (!hydrated || consent !== "yes" || messages.length > 0 || !character.greeting) return;
+    if (greetingAutoPlayedRef.current === character.id) return;
+    if (!getTtsEnabled()) return;
+    greetingAutoPlayedRef.current = character.id;
+    const t = setTimeout(() => {
+      if (busyRef.current || !getTtsEnabled()) return;
+      void playGreetingVoice(character.id, false);
+    }, 950);
+    return () => clearTimeout(t);
+  }, [hydrated, consent, messages.length, character.id, character.greeting]);
 
   // Tự cuộn xuống cuối nếu người dùng đang ở gần cuối.
   useLayoutEffect(() => {
@@ -284,6 +312,7 @@ export function ChatScreen({ character }: { character: Character }) {
       setBusy(true);
       setError(null);
       setServerWait(null);
+      stopVoice({ clearPaused: true });
       stickToBottomRef.current = true;
       setMessages([...history, { id: replyId, role: "model", text: "", status: "streaming" }]);
 
@@ -403,6 +432,8 @@ export function ChatScreen({ character }: { character: Character }) {
           if (runIdRef.current === runId) setSeeking(false);
         });
 
+      let rawAcc = "";
+      let ttsStarted = false;
       try {
         await streamChat({
           characterId: character.id,
@@ -411,8 +442,21 @@ export function ChatScreen({ character }: { character: Character }) {
           onDelta: (delta) => {
             pacer.push(delta);
             markSpoken();
+            rawAcc += delta;
+            // Chỉ kích hoạt TTS sau khi đã có chữ đầu và tích đủ câu đầu tiên → không làm chậm TTFT (AC4, AC9).
+            // Truyền rawAcc (chỉ nối thêm, không co lại) để chỉ số sentOffset ổn định; voicePlayer tự gọi normalizeForTts.
+            if (getTtsEnabled()) {
+              if (!ttsStarted) {
+                ttsStarted = true;
+                beginTurnStream(replyId, character.id);
+              }
+              pushTurnText(replyId, rawAcc, false);
+            }
           },
         });
+        if (ttsStarted && getTtsEnabled()) {
+          pushTurnText(replyId, rawAcc, true);
+        }
         // Chờ nhả hết chữ rồi mới coi là trả lời xong (trong lúc này vẫn chặn gửi câu mới).
         await pacer.drain();
         if (runIdRef.current !== runId) return;
@@ -424,8 +468,9 @@ export function ChatScreen({ character }: { character: Character }) {
           ),
         );
       } catch (err) {
-        // Lượt chat lỗi hoặc bị hủy: bỏ luôn minh họa của lượt này.
+        // Lượt chat lỗi hoặc bị hủy: bỏ luôn minh họa và giọng đọc của lượt này.
         chatFailed = true;
+        if (ttsStarted) stopVoice();
         dac.abort();
         paintingJob.ac?.abort();
         if (runIdRef.current !== runId) return;
@@ -474,6 +519,7 @@ export function ChatScreen({ character }: { character: Character }) {
   const send = () => {
     const text = input.trim();
     if (!text || busyRef.current || !hydrated || blocked) return;
+    if (getTtsEnabled()) unlockAudioContext();
     const history: StoredMessage[] = [
       ...messages.filter((m) => !m.status),
       { id: newId(), role: "user", text: text.slice(0, MAX_USER_MESSAGE_CHARS) },
@@ -489,6 +535,7 @@ export function ChatScreen({ character }: { character: Character }) {
 
   const retry = () => {
     if (busyRef.current || blocked) return;
+    if (getTtsEnabled()) unlockAudioContext();
     const history = messages.filter((m) => !m.status);
     if (history.length === 0 || history[history.length - 1].role !== "user") {
       setError(null);
@@ -501,6 +548,7 @@ export function ChatScreen({ character }: { character: Character }) {
     runIdRef.current++;
     abortRef.current?.abort();
     abortRef.current = null;
+    stopVoice({ clearPaused: true });
     for (const job of directorJobsRef.current) job.abort();
     directorJobsRef.current.clear();
     for (const job of paintingJobsRef.current) job.abort();
@@ -626,6 +674,15 @@ export function ChatScreen({ character }: { character: Character }) {
     (id: string) => setBrokenPaintings((prev) => (prev.has(id) ? prev : new Set(prev).add(id))),
     [],
   );
+  const playTurnVoice = useCallback(
+    (turnId: string, text: string) => {
+      void playOrReplayTurn(turnId, character.id, text);
+    },
+    [character.id],
+  );
+  const stopTurnVoice = useCallback(() => {
+    stopVoice();
+  }, []);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -674,10 +731,10 @@ export function ChatScreen({ character }: { character: Character }) {
           )}
         </div>
       </header>
-      {/* Thông báo AI và link về dữ liệu trò chuyện gom chung một dòng gọn. */}
+      {/* Thông báo AI, link về dữ liệu trò chuyện và hai nút âm thanh độc lập (Phase 10). */}
       <div className="shrink-0 border-b border-line bg-paper-deep/70">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <AiNotice short className="min-w-0" />
             <button
               type="button"
@@ -687,6 +744,7 @@ export function ChatScreen({ character }: { character: Character }) {
               Về dữ liệu trò chuyện
             </button>
           </div>
+          <ChatAudioBar />
         </div>
       </div>
 
@@ -720,7 +778,18 @@ export function ChatScreen({ character }: { character: Character }) {
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-4">
               {character.greeting && (
-                <ModelBubble name={character.title} characterId={character.id} text={character.greeting} className="fade-in" />
+                <ModelBubble
+                  name={character.title}
+                  characterId={character.id}
+                  text={character.greeting}
+                  className="fade-in"
+                  turnId={GREETING_TURN_ID}
+                  voiceActive={voice.activeTurnId === GREETING_TURN_ID}
+                  voiceLoading={voice.activeTurnId === GREETING_TURN_ID && voice.status === "loading"}
+                  voiceCached
+                  onPlayVoice={playTurnVoice}
+                  onStopVoice={stopTurnVoice}
+                />
               )}
               {messages.map((m) =>
                 m.role === "user" ? (
@@ -739,6 +808,11 @@ export function ChatScreen({ character }: { character: Character }) {
                     turnId={m.id}
                     onShowMedia={showMediaOf}
                     paintingLost={paintingLost(m)}
+                    voiceActive={voice.activeTurnId === m.id}
+                    voiceLoading={voice.activeTurnId === m.id && voice.status === "loading"}
+                    voiceCached={voice.cacheVersion >= 0 && hasCachedTurnAudio(m.id)}
+                    onPlayVoice={playTurnVoice}
+                    onStopVoice={stopTurnVoice}
                   />
                 ),
               )}
@@ -847,6 +921,11 @@ const ModelBubble = memo(function ModelBubble({
   turnId,
   onShowMedia,
   paintingLost = false,
+  voiceActive = false,
+  voiceLoading = false,
+  voiceCached = false,
+  onPlayVoice,
+  onStopVoice,
 }: {
   name: string;
   /** Mã nhân vật, cho bước làm sạch chữ (vd Nguyễn Trãi không tự xưng "ta"). */
@@ -860,13 +939,19 @@ const ModelBubble = memo(function ModelBubble({
   /** Tên minh họa của lượt (vd "ảnh tư liệu"), đọc cho trình đọc màn hình. */
   mediaNoun?: string;
   mediaActive?: boolean;
-  /** Mã lượt đáp, truyền lại cho onShowMedia. */
+  /** Mã lượt đáp, truyền lại cho onShowMedia và giọng đọc. */
   turnId?: string;
   onShowMedia?: (turnId: string) => void;
   /** Lượt này từng có tranh AI nhưng tranh không còn trên máy chủ (Phase 7). */
   paintingLost?: boolean;
+  voiceActive?: boolean;
+  voiceLoading?: boolean;
+  voiceCached?: boolean;
+  onPlayVoice?: (turnId: string, text: string) => void;
+  onStopVoice?: () => void;
 }) {
   const shown = cleanModelText(text, characterId);
+  const canPlayVoice = !!turnId && !!shown && (!streaming || voiceActive);
   return (
     <article className={`max-w-[92%] self-start sm:max-w-[85%] ${className}`}>
       <p className="font-display mb-1 text-[15px] text-cinnabar">{name}</p>
@@ -882,27 +967,53 @@ const ModelBubble = memo(function ModelBubble({
         {broken && <p className="mt-2 text-[13px] text-cinnabar italic">Câu trả lời bị ngắt giữa chừng.</p>}
         {paintingLost && <p className="mt-2 text-[13px] text-ink-faint italic">Tranh vẽ cho lượt này không còn trên máy chủ.</p>}
       </div>
-      {hasMedia && (
-        // Dấu "Có tư liệu" đóng xuống như ấn son khi xuất hiện (CSS .stamp-in), nảy nhẹ khi được chọn.
-        // Hình nhỏ nhưng vùng bấm cao 44px (lớp ::before nới ra trên dưới).
-        <m.button
-          type="button"
-          onClick={() => turnId && onShowMedia?.(turnId)}
-          aria-pressed={mediaActive}
-          aria-label={`Có tư liệu: hiện ${mediaNoun} của câu trả lời này ở khung minh họa`}
-          initial={false}
-          animate={{ scale: mediaActive ? [1.12, 1] : 1 }}
-          transition={{ type: "spring", stiffness: 480, damping: 22 }}
-          whileTap={{ scale: 0.94 }}
-          className={`stamp-in relative mt-1.5 inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
-            mediaActive
-              ? "border-cinnabar bg-cinnabar text-scroll"
-              : "border-cinnabar/50 bg-scroll text-cinnabar hover:bg-cinnabar/5"
-          }`}
-        >
-          <span aria-hidden className={`inline-block h-2 w-2 rotate-45 ${mediaActive ? "bg-scroll" : "bg-cinnabar"}`} />
-          Có tư liệu
-        </m.button>
+      {(hasMedia || canPlayVoice) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {hasMedia && (
+            // Dấu "Có tư liệu" đóng xuống như ấn son khi xuất hiện (CSS .stamp-in), nảy nhẹ khi được chọn.
+            // Hình nhỏ nhưng vùng bấm cao 44px (lớp ::before nới ra trên dưới).
+            <m.button
+              type="button"
+              onClick={() => turnId && onShowMedia?.(turnId)}
+              aria-pressed={mediaActive}
+              aria-label={`Có tư liệu: hiện ${mediaNoun} của câu trả lời này ở khung minh họa`}
+              initial={false}
+              animate={{ scale: mediaActive ? [1.12, 1] : 1 }}
+              transition={{ type: "spring", stiffness: 480, damping: 22 }}
+              whileTap={{ scale: 0.94 }}
+              className={`stamp-in relative inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
+                mediaActive
+                  ? "border-cinnabar bg-cinnabar text-scroll"
+                  : "border-cinnabar/50 bg-scroll text-cinnabar hover:bg-cinnabar/5"
+              }`}
+            >
+              <span aria-hidden className={`inline-block h-2 w-2 rotate-45 ${mediaActive ? "bg-scroll" : "bg-cinnabar"}`} />
+              Có tư liệu
+            </m.button>
+          )}
+          {canPlayVoice && (
+            <button
+              type="button"
+              onClick={() => (voiceActive ? onStopVoice?.() : turnId && onPlayVoice?.(turnId, shown))}
+              aria-pressed={voiceActive}
+              aria-label={
+                voiceActive
+                  ? `Dừng giọng đọc của ${name}`
+                  : voiceCached
+                    ? `Nghe lại lời của ${name}`
+                    : `Nghe lời của ${name}`
+              }
+              className={`relative inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] transition-colors active:scale-[0.97] before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
+                voiceActive
+                  ? "border-cinnabar bg-cinnabar text-scroll"
+                  : "border-line bg-scroll text-ink-soft hover:border-cinnabar/50 hover:text-cinnabar"
+              }`}
+            >
+              {voiceActive ? <StopIcon /> : <PlayIcon />}
+              <span>{voiceActive ? (voiceLoading ? "Đang tải giọng…" : "Dừng đọc") : voiceCached ? "Nghe lại" : "Nghe"}</span>
+            </button>
+          )}
+        </div>
       )}
     </article>
   );
