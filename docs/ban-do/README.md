@@ -11,18 +11,28 @@ Nền là hình nước Việt Nam ngày nay, cố định, không đổi theo t
 | Lớp | Nguồn | Giấy phép |
 |---|---|---|
 | Đất liền Việt Nam, đường biên giới trên bộ | Natural Earth 1:10m, lớp quốc gia theo quan điểm Việt Nam (`admin_0_countries_vnm`, có từ bản 5.1) | công vực |
-| Đất liền nước láng giềng (chỉ tô nhạt, không ghi tên, không kẻ biên giới riêng) | Natural Earth 1:10m, lớp `land` | công vực |
-| Đảo ven bờ (Bạch Long Vĩ, Cồn Cỏ, Lý Sơn, Phú Quý, Côn Đảo, Phú Quốc, Thổ Chu…) | Natural Earth 1:10m, lớp `land` và `minor_islands` | công vực |
-| Quần đảo Hoàng Sa, quần đảo Trường Sa | hình đảo lấy từ Natural Earth 1:10m (`land`, `minor_islands`) cắt theo khung hai quần đảo; bãi, đá quá nhỏ vẽ thành chấm theo tọa độ | công vực |
-| Sông lớn (Hồng, Đà, Lô, Thái Bình, Mã, Cả, Hương, Đồng Nai, Tiền, Hậu) | Natural Earth 1:10m, lớp `rivers_lake_centerlines` | công vực |
+| Đất liền nước láng giềng (chỉ tô nhạt, không ghi tên, không kẻ biên giới riêng) | cùng lớp `admin_0_countries_vnm`, chỉ lấy hình; bỏ bãi Scarborough, đảo Đông Sa | công vực |
+| Đảo ven bờ (Bạch Long Vĩ, Cồn Cỏ, Lý Sơn, Phú Quý, Côn Đảo, Phú Quốc, Thổ Chu…) | hình Việt Nam trong lớp `admin_0_countries_vnm` | công vực |
+| Quần đảo Hoàng Sa, quần đảo Trường Sa | hình đảo của Việt Nam trong lớp `admin_0_countries_vnm` (7 hình ở Hoàng Sa, 12 hình ở Trường Sa) và lớp `minor_islands` trong khung hai quần đảo; vẽ thành chấm theo tọa độ | công vực |
+| Sông (những dòng lớp nguồn có quanh Việt Nam: Hồng, Đà, Cả, Ba, Mê Kông, Srêpốk…; lớp 1:10m không có sông Mã, Lô, Thái Bình, Hương, Đồng Nai) | Natural Earth 1:10m, lớp `rivers_lake_centerlines` | công vực |
+| Đặt nét núi (không vẽ dải độ cao) | AWS Terrain Tiles, định dạng terrarium, mức 6 (16 tấm, khoảng 1,4 MB, chỉ dùng khi soạn) | dữ liệu mở AWS Open Data |
+| Vân giấy | tự tạo từ nhiễu có seed cố định (`public/ban-do/van-giay.webp`, 5,7 KB) | của dự án |
 
 - Chọn Natural Earth vì là công vực và có lớp quốc gia vẽ theo quan điểm Việt Nam. Không lấy ranh giới từ OpenStreetMap: OSM vẽ theo hiện trạng kiểm soát và không xếp Hoàng Sa vào Việt Nam (đúng như `PLAN.md` đã ghi).
 - Từ dữ liệu nguồn chỉ giữ hình (tọa độ). Mọi tên, mã, thuộc tính đi kèm đều bỏ khi dựng nền, nên trong file nền trên web không có tên gọi nước ngoài nào. Test quét file nền và dữ liệu thời kỳ để chắc chắn.
 - Khi tải lớp `admin_0_countries_vnm`, script kiểm lại: Hoàng Sa và Trường Sa phải nằm trong hình Việt Nam hoặc được vẽ riêng như lớp của Việt Nam; không có đường nào khác ngoài bờ biển Việt Nam quanh hai quần đảo. Nếu lớp quan điểm Việt Nam không có hoặc không đạt, script dừng và báo, không tự lấy lớp khác.
 - Trên biển không vẽ đường ranh giới, vùng đặc quyền kinh tế hay bất kỳ đường nào. Không có đường chín đoạn.
-- `scripts/ban-do/dung-nen.mjs` chạy một lần khi soạn, như `scripts/sa-ban/dung-nen.mjs`: lấy dữ liệu, chiếu phẳng, giản lược nét (Douglas–Peucker), rung nét như vẽ tay với seed cố định, ghi ra `src/lib/banDo/nen.json`. Chạy lại với cùng dữ liệu cho cùng file. Không chạy lúc build hay lúc người dùng xem.
+- `scripts/ban-do/dung-nen.mjs` chạy một lần khi soạn, như `scripts/sa-ban/dung-nen.mjs`: lấy dữ liệu (đệm ở `.cache/ban-do/`), chiếu phẳng quanh [106° Đ, 16° B], giản lược nét (Douglas–Peucker), tách bờ biển với biên giới trên bộ theo đỉnh chung giữa các nước, dựng quầng nước ven bờ và mép đất từ lưới khoảng cách 2 km, rải nét núi theo độ cao với seed cố định, ghi ra `src/lib/banDo/nen.json` (khoảng 63 KB sau gzip). Chạy lại với cùng dữ liệu cho cùng file. Không chạy lúc build hay lúc người dùng xem.
+- `scripts/ban-do/tu-tai-lieu.mjs` sinh `src/lib/banDo/thoiKy.ts` từ `thoi-ky.md`; test đọc tài liệu bằng bộ đọc riêng để bắt chỗ sửa tay một bên.
 - Trên web chỉ có SVG và Motion; không thư viện bản đồ, không bản đồ dạng ô, không ảnh vệ tinh, không gọi dịch vụ ngoài.
-- Chú giải ghi: "Nền: lãnh thổ Việt Nam ngày nay, không phải cương vực thời ấy. Dữ liệu nền: Natural Earth (công vực)."
+- Chú giải ghi: "Nền là lãnh thổ Việt Nam ngày nay, không phải cương vực thời ấy. Vòng nét đứt: vị trí gần đúng. Dữ liệu nền: Natural Earth (công vực); độ cao: AWS Terrain Tiles."
+
+## Cách vẽ (thủy mặc, theo ảnh mẫu chủ dự án gửi)
+
+- Biển màu nước xanh xám, đậm dần về phía bờ (ba lớp quầng làm nhòe); đất màu giấy, sẫm nhẹ ở mép; sông xanh xám, làm mượt khi nạp.
+- Núi: mỗi ngọn là nét bút lông có mặt khuất đậm bên phải, vài nét rìu bổ, chân núi tan vào giấy; ngọn gần che ngọn xa. Hai mức: "xa" (ngọn to, thưa) cho khung cả nước, "gần" cho khung miền Bắc và Bắc Trung Bộ.
+- Đất nước bạn phủ một lớp giấy mờ để nổi hình Việt Nam; biên giới trên bộ của Việt Nam nét đứt nâu nhạt; không kẻ biên giới giữa các nước bạn.
+- Lớp nền là SVG vẽ theo khung nhìn; khi lia giữa hai khung, cả lớp được dời bằng CSS transform (chỉ compositor làm việc), tới nơi mới vẽ lại cho nét sắc.
 
 ## Chữ cố định trên nền
 
@@ -38,6 +48,7 @@ Không ghi tên nước láng giềng, tên vịnh hay tên vùng biển nào kh
 
 - **Toàn quốc:** đất liền từ Hà Giang tới Cà Mau và quần đảo Hoàng Sa trong khung chính; quần đảo Trường Sa trong một ô phụ có viền ở góc dưới phải (vùng biển trống của khung chính). Mọi khung toàn quốc đều có hai quần đảo, tên tiếng Việt và chữ "Biển Đông".
 - **Vùng:** thời kỳ có điểm dồn ở miền Bắc thì khung nhìn phóng vào vùng ấy (ghi trong từng thời kỳ). Khung vùng không hiện trọn hình đất nước nên không bắt buộc có hai quần đảo; góc khung có ô định vị nhỏ (hình cả nước kèm hai quần đảo, ô chữ nhật đánh dấu vùng đang xem).
+- **Màn hẹp hơn 1280 px** (điện thoại, máy tính bảng): bản đồ nằm dưới bốn thẻ nhân vật, chữ giới thiệu giữ nguyên, nên thẻ nhân vật đầu tiên vẫn lọt màn hình đầu; gói bản đồ chỉ nạp khi bản đồ vào màn hình.
 - **Khung đầu tiên** khi bản đồ hiện ra là khung toàn quốc (có đủ hai quần đảo, Biển Đông), giữ một nhịp rồi mới lia vào thời kỳ đầu. Khung kết "Việt Nam ngày nay" cũng là khung toàn quốc.
 - Sang thời kỳ mới: khung nhìn lia và phóng tới vùng của thời kỳ ấy; điểm cũ mờ đi, điểm mới hiện lên.
 

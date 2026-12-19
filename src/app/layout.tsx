@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Literata } from "next/font/google";
 import { Intro, INTRO_SCRIPT } from "@/components/motion/Intro";
 import { PageTransitionProvider } from "@/components/motion/PageTransition";
+import { BANDO_SCRIPT } from "@/lib/banDo/phien";
 import { CONSENT_SCRIPT } from "@/lib/client/consent";
 import "./globals.css";
 
@@ -28,13 +29,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // data-intro, data-consent do script bên dưới đặt trước khi React chạy, nên bỏ qua cảnh báo lệch thuộc tính khi hydrate.
+    // data-intro, data-consent, data-bando do script bên dưới đặt trước khi React chạy, nên bỏ qua cảnh báo lệch thuộc tính khi hydrate.
     <html lang="vi" className={body.variable} suppressHydrationWarning>
       <head>
         <link rel="preload" href="/fonts/hina-mincho-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/hina-mincho-vietnamese.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: CONSENT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: BANDO_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
         <Intro />

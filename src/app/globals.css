@@ -635,3 +635,398 @@ html[data-consent="1"] .consent-gate-ssr {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Bản đồ 4.000 năm trên trang chủ (Phase 11)                           */
+/* ------------------------------------------------------------------ */
+@layer components {
+.ban-do-vo {
+  display: block;
+  min-height: 0;
+  --halo-giay: #f6eedd;
+  --halo-nuoc: #d3dfdb;
+}
+/* Màn rộng: bản đồ phủ lên ô chữ giới thiệu. Chữ mờ đi 0,5 s; bản đồ hiện lên từ 0,3 s tới 1,0 s. */
+@media (min-width: 1280px) {
+  .home-text {
+    transition: opacity 0.5s ease;
+  }
+  html[data-bando] .home-text {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .home-map {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.7s ease 0.3s,
+      visibility 0s linear 1s;
+  }
+  html[data-bando] .home-map {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.7s ease 0.3s,
+      visibility 0s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-text,
+  .home-map {
+    transition: none !important;
+  }
+}
+
+/* Tấm bản đồ: giấy dó, viền kép ánh đồng như khung tranh treo trên nền sơn then. */
+.ban-do {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 0.75rem 0.55rem;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  box-shadow:
+    inset 0 0 0 1px rgba(168, 128, 47, 0.55),
+    inset 0 0 0 4px var(--color-paper),
+    inset 0 0 0 5px rgba(168, 128, 47, 0.3),
+    0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  --ring: var(--color-cinnabar);
+}
+.ban-do-dau {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.ban-do-logo {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+}
+/* Các bản của mọi thời kỳ chồng một ô: ô luôn cao bằng bản dài nhất, đổi thời kỳ không xô bản đồ. */
+.ban-do-chong {
+  display: grid;
+}
+.ban-do-chong > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.ban-do-chong > [data-on] {
+  visibility: visible;
+}
+.ban-do-tomtat p {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--color-ink-soft);
+}
+.ban-do-vung {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #cad9d5;
+  box-shadow: inset 0 0 0 1px rgba(91, 122, 126, 0.55);
+}
+.ban-do-lop {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.ban-do-nen {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ban-do-nui {
+  animation: ban-do-hien 0.45s ease both;
+}
+/* Vân giấy tự tạo (public/ban-do/van-giay.webp), nhân màu nhẹ lên cả nền. */
+.ban-do-van {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("/ban-do/van-giay.webp");
+  background-size: 256px;
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+}
+.ban-do-dan {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.ban-do-diem {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ban-do-ky-hieu {
+  width: 26px;
+  height: 26px;
+  transition: transform 0.15s ease;
+  filter: drop-shadow(0 0 1.5px #f6eedd);
+}
+.ban-do-diem:hover .ban-do-ky-hieu,
+.ban-do-diem[aria-expanded="true"] .ban-do-ky-hieu {
+  transform: scale(1.18);
+}
+/* Chữ trên bản đồ có viền màu giấy (hoặc màu nước) dày, nên nền ngay sau chữ luôn là viền ấy. */
+.ban-do-ten {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  pointer-events: none;
+  text-shadow:
+    0 0 2px var(--halo-giay),
+    0 0 2px var(--halo-giay),
+    0 0 3px var(--halo-giay),
+    0 0 4px var(--halo-giay),
+    0 0 6px var(--halo-giay);
+  animation: ban-do-hien 0.35s ease both;
+}
+.ban-do-ten[data-side="l"] {
+  align-items: flex-end;
+  text-align: right;
+}
+.ban-do-ten[data-side="t"],
+.ban-do-ten[data-side="b"] {
+  align-items: center;
+  text-align: center;
+}
+.ban-do-ten-chinh {
+  height: 19px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+.ban-do-ten-phu {
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: #4a3826;
+}
+.ban-do-chu-co-dinh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-align: center;
+  color: #2a434c;
+  pointer-events: none;
+  text-shadow:
+    0 0 2px var(--halo-nuoc),
+    0 0 2px var(--halo-nuoc),
+    0 0 4px var(--halo-nuoc),
+    0 0 6px var(--halo-nuoc);
+  animation: ban-do-hien 0.35s ease both;
+}
+.ban-do-o-phu {
+  position: absolute;
+  overflow: hidden;
+  background: #cad9d5;
+  box-shadow:
+    0 0 0 1px rgba(91, 122, 126, 0.85),
+    0 0 0 3px var(--color-paper),
+    0 0 0 4px rgba(168, 128, 47, 0.5);
+}
+.ban-do-o-phu svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ban-do-o-phu-ten {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  padding: 0 4px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  line-height: 1.2;
+  text-align: center;
+  color: #2a434c;
+  text-shadow:
+    0 0 2px var(--halo-nuoc),
+    0 0 2px var(--halo-nuoc),
+    0 0 4px var(--halo-nuoc);
+}
+.ban-do-the {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 0.8rem 0.95rem 0.9rem;
+  background: #f6eedd;
+  box-shadow:
+    0 0 0 1px rgba(168, 128, 47, 0.65),
+    0 12px 30px -12px rgba(35, 24, 15, 0.6);
+  animation: ban-do-the 0.22s ease both;
+}
+@media (min-width: 640px) {
+  .ban-do-the {
+    right: auto;
+    width: min(25rem, calc(100% - 16px));
+  }
+}
+.ban-do-dong {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--color-ink-soft);
+}
+.ban-do-dong:hover {
+  color: var(--color-cinnabar);
+}
+.ban-do-tro-chuyen {
+  margin-top: 0.75rem;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 1.1rem;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--color-seal-ink);
+  background: var(--color-cinnabar);
+  transition: background-color 0.15s ease;
+}
+.ban-do-tro-chuyen:hover {
+  background: var(--color-cinnabar-deep);
+}
+.ban-do-dieu-khien {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.6rem;
+}
+.ban-do-nut {
+  display: inline-flex;
+  min-width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  color: var(--color-ink);
+  border-radius: 2px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.ban-do-nut:hover {
+  color: var(--color-cinnabar);
+  background: rgba(155, 44, 31, 0.07);
+}
+.ban-do-nut-chu {
+  padding: 0 0.75rem;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.ban-do-moc {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 12rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ban-do-moc-nut {
+  display: flex;
+  min-width: 44px;
+  height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 0.4rem;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--color-ink-soft);
+}
+.ban-do-moc-nut:hover,
+.ban-do-moc-nut[aria-current] {
+  color: var(--color-ink);
+}
+.ban-do-moc-cham {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  transition: transform 0.2s ease;
+}
+.ban-do-moc-nut[aria-current] .ban-do-moc-cham {
+  border-color: var(--color-cinnabar);
+  background: var(--color-cinnabar);
+  transform: scale(1.3);
+}
+.ban-do-moc-ten {
+  white-space: nowrap;
+}
+.ban-do-chu-giai {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+@keyframes ban-do-hien {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ban-do-the {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ban-do-nui,
+  .ban-do-ten,
+  .ban-do-chu-co-dinh,
+  .ban-do-the {
+    animation: none;
+  }
+}
+
+/* Thẻ nhân vật sáng lên khi bản đồ tới thời kỳ của người đó (chỉ thêm trạng thái, nội dung thẻ giữ nguyên). */
+html[data-sang="ngo-quyen"] .panel[data-nv="ngo-quyen"],
+html[data-sang="tran-hung-dao"] .panel[data-nv="tran-hung-dao"],
+html[data-sang="nguyen-trai"] .panel[data-nv="nguyen-trai"],
+html[data-sang="quang-trung"] .panel[data-nv="quang-trung"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(230, 200, 138, 0.95),
+    inset 0 0 0 5px var(--lacquer-bottom),
+    inset 0 0 0 6px rgba(230, 200, 138, 0.65),
+    0 0 0 1px rgba(230, 200, 138, 0.6),
+    0 0 38px -6px rgba(230, 200, 138, 0.6),
+    0 18px 40px -18px rgba(0, 0, 0, 0.8);
+}
+@media (min-width: 640px) {
+  html[data-sang="ngo-quyen"] .panel[data-nv="ngo-quyen"],
+  html[data-sang="tran-hung-dao"] .panel[data-nv="tran-hung-dao"],
+  html[data-sang="nguyen-trai"] .panel[data-nv="nguyen-trai"],
+  html[data-sang="quang-trung"] .panel[data-nv="quang-trung"] {
+    transform: rotateY(0deg) translateY(-6px);
+  }
+}
+}
