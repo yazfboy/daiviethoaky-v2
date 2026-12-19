@@ -37,7 +37,8 @@ export type ChatErrorCode =
   | "UPSTREAM_ERROR" // dịch vụ AI lỗi khác
   | "EMPTY" // AI không trả về chữ nào
   | "INTERRUPTED" // đang trả lời thì đứt
-  | "CONSENT_REQUIRED" // chưa xác nhận 18+ và đọc thông báo dữ liệu (Phase 7)
+  | "CONSENT_REQUIRED" // Phase 7 (chưa xác nhận 18+); Phase 12 không còn trả mã này, giữ để đọc mã cũ
+  | "AUTH_REQUIRED" // chưa đăng nhập hoặc phiên đã hết (HTTP 401, Phase 12)
   | "RATE_LIMITED" // vượt giới hạn tần suất (HTTP 429, kèm retryAfterSec)
   | "NETWORK" // trình duyệt không gọi được server (chỉ dùng phía client)
   | "SERVER_DOWN" // máy chủ đang khởi động lại / chưa thức dậy (chỉ dùng phía client)
@@ -57,6 +58,7 @@ const MESSAGES: Record<ChatErrorCode, string> = {
   INTERRUPTED: "Kết nối bị ngắt khi {speaker} đang trả lời. Bấm Gửi lại để hỏi lại câu này.",
   NETWORK: "Không kết nối được tới máy chủ. Kiểm tra mạng rồi gửi lại.",
   CONSENT_REQUIRED: "Bạn cần đọc và xác nhận thông báo trước khi trò chuyện.",
+  AUTH_REQUIRED: "Phiên đăng nhập đã hết. Bạn đăng nhập lại để trò chuyện tiếp nhé.",
   RATE_LIMITED: "Bạn gửi hơi dồn, máy chủ cần nghỉ một nhịp. Đợi chừng một phút rồi gửi tiếp.",
   SERVER_DOWN: "Máy chủ đang khởi động lại, thường mất chừng một phút. Trang sẽ báo khi sẵn sàng.",
   OFFLINE: "Máy bạn đang mất mạng. Có mạng lại thì bấm Gửi lại.",

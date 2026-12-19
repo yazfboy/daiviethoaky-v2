@@ -1,13 +1,13 @@
-// Giao thức chung giữa trình duyệt và server cho bước xác nhận 18+ và giới hạn tần suất (Phase 7).
+// Giao thức chung giữa trình duyệt và server cho giới hạn tần suất (Phase 7).
+// Phase 12: bước xác nhận 18+ chuyển sang tài khoản (xem authProtocol.ts); cookie dvhk_18, dvhk_sid cũ không dùng nữa.
 
-/** Cookie ghi nhớ người dùng đã đọc thông báo và xác nhận đủ 18 tuổi (trình duyệt đọc được, giữ 1 năm). */
-export const CONSENT_COOKIE = "dvhk_18";
-/** Cookie mã phiên ngẫu nhiên để đếm giới hạn tần suất (HttpOnly, do POST /api/consent đặt). */
-export const SESSION_COOKIE = "dvhk_sid";
-export const CONSENT_MAX_AGE_SEC = 365 * 24 * 3600;
+/** Các luồng có giới hạn tần suất. login, account, feedback: Phase 12. */
+export type RateFlow = "chat" | "director" | "painting" | "tts" | "login" | "account" | "feedback";
 
-/** Các luồng có giới hạn tần suất. */
-export type RateFlow = "chat" | "director" | "painting" | "tts";
+/** Thân phản hồi HTTP 401 khi gọi API cần đăng nhập mà không có phiên hợp lệ (Phase 12). */
+export interface AuthRequiredBody {
+  error: { code: "AUTH_REQUIRED" };
+}
 
 /** Thân phản hồi HTTP 429 (kèm header Retry-After). */
 export interface RateLimitedBody {
@@ -35,5 +35,11 @@ export function rateLimitMessage(flow: RateFlow, sec: number): string {
       return `Tranh AI tạm nghỉ, khoảng ${w} nữa mới vẽ tiếp.`;
     case "tts":
       return "Giọng đọc tạm nghỉ.";
+    case "login":
+      return `Bạn đăng nhập hơi nhiều lần liền. Khoảng ${w} nữa thử lại nhé.`;
+    case "account":
+      return `Thao tác hơi dồn. Khoảng ${w} nữa thử lại nhé.`;
+    case "feedback":
+      return `Bạn vừa gửi khá nhiều góp ý liền nhau. Khoảng ${w} nữa gửi tiếp được.`;
   }
 }

@@ -1,5 +1,5 @@
 import { getCharacter } from "@/lib/characters";
-import { consentRequired, hasConsent, logExcerpt, rateLimit } from "@/lib/server/requestGuard";
+import { requireAiUser, logExcerpt, rateLimit } from "@/lib/server/requestGuard";
 import { openTtsStream, TtsUnavailableError } from "@/lib/server/tts";
 import { normalizeForTts } from "@/lib/ttsNormalize";
 import { TTS_MAX_CHARS, TTS_SAMPLE_RATE } from "@/lib/ttsProtocol";
@@ -8,8 +8,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request): Promise<Response> {
-  if (!hasConsent(req)) return consentRequired();
-  const limited = rateLimit(req, "tts");
+  // Phase 12: phải đăng nhập (chỉ kiểm chữ ký cookie, không đợi CSDL).
+  const who = requireAiUser(req);
+  if (who instanceof Response) return who;
+  const limited = rateLimit(req, "tts", who.uid);
   if (limited) return limited;
 
   let body: unknown;

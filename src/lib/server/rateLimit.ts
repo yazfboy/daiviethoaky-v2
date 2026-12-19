@@ -2,7 +2,7 @@ import "server-only";
 
 import type { RateFlow } from "@/lib/guardProtocol";
 
-// Giới hạn tần suất theo phiên và theo IP, cửa sổ trượt, giữ trong bộ nhớ (Phase 7).
+// Giới hạn tần suất theo phiên (Phase 12: theo tài khoản) và theo IP, cửa sổ trượt, giữ trong bộ nhớ (Phase 7).
 // Render gói miễn phí chạy một máy: khởi động lại thì đếm lại từ đầu, chấp nhận được với mục đích chống spam.
 // Mức mặc định chỉnh bằng biến môi trường RATE_LIMIT_<LUỒNG>, dạng "mỗi phiên;mỗi IP", mỗi mức "số lần/giây":
 //   RATE_LIMIT_CHAT="6/60,60/3600;40/60,400/3600"
@@ -23,6 +23,10 @@ export const DEFAULT_RULES: Record<RateFlow, FlowRules> = {
   director: { session: [{ max: 8, windowSec: 60 }, { max: 80, windowSec: 3600 }], ip: [{ max: 60, windowSec: 60 }] },
   painting: { session: [{ max: 3, windowSec: 600 }, { max: 8, windowSec: 3600 }], ip: [{ max: 10, windowSec: 600 }] },
   tts: { session: [{ max: 12, windowSec: 60 }, { max: 90, windowSec: 3600 }], ip: [{ max: 60, windowSec: 60 }, { max: 450, windowSec: 3600 }] },
+  // Phase 12. "session" ở đây là theo tài khoản (hoặc theo IP khi chưa đăng nhập).
+  login: { session: [{ max: 10, windowSec: 600 }], ip: [{ max: 30, windowSec: 600 }, { max: 100, windowSec: 3600 }] },
+  account: { session: [{ max: 10, windowSec: 600 }], ip: [{ max: 30, windowSec: 600 }] },
+  feedback: { session: [{ max: 5, windowSec: 600 }, { max: 20, windowSec: 86400 }], ip: [{ max: 10, windowSec: 600 }, { max: 40, windowSec: 86400 }] },
 };
 
 function parseRules(list: string): Rule[] | null {
@@ -86,10 +90,10 @@ export class RateLimiter {
     return { ok: true };
   }
 
-  /** Bỏ các khóa không còn lần gọi nào trong 1 giờ (mức dài nhất mặc định). */
+  /** Bỏ các khóa không còn lần gọi nào trong 24 giờ (mức dài nhất mặc định, góp ý Phase 12). */
   private prune(now: number): void {
     for (const [key, list] of this.hits) {
-      if (!list.some((t) => t > now - 3600_000)) this.hits.delete(key);
+      if (!list.some((t) => t > now - 86400_000)) this.hits.delete(key);
     }
   }
 

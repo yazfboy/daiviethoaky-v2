@@ -14,13 +14,17 @@
     "typecheck": "tsc --noEmit",
     "eval": "vitest run --config vitest.eval.config.mts",
     "eval:director": "vitest run --config vitest.director.config.mts",
-    "do:chu-dau": "node scripts/do-chu-dau.mjs",
+    "do:chu-dau": "node --env-file-if-exists=.env scripts/do-chu-dau.mjs",
+    "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
+    "mail:lay-token": "node --env-file-if-exists=.env scripts/mail-lay-token.mjs",
     "build:render": "next build"
   },
   "dependencies": {
     "@google/genai": "3.6.1",
+    "arctic": "3.7.0",
     "motion": "15.0.1",
     "next": "16.4.6",
+    "postgres": "4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"

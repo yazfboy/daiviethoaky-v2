@@ -7,13 +7,13 @@ import { ChatAudioBar, PlayIcon, StopIcon, useVoiceState } from "@/components/Au
 import { ConsentDialog } from "@/components/ConsentDialog";
 import { IllustrationPanel } from "@/components/IllustrationPanel";
 import { PulseStar } from "@/components/motion/DrumStar";
-import { TransitionLink, usePageTransition } from "@/components/motion/PageTransition";
+import { TransitionLink } from "@/components/motion/PageTransition";
 import { MAX_USER_MESSAGE_CHARS, type Character } from "@/lib/characters";
 import { errorMessage, type ChatErrorCode } from "@/lib/chatProtocol";
 import { checkHealth, onApiNotice, wakeServer } from "@/lib/client/apiStatus";
 import { getTtsEnabled } from "@/lib/client/audioPrefs";
 import { ClientChatError, streamChat } from "@/lib/client/chatClient";
-import { acceptConsent, forgetConsent, hasConsentCookie } from "@/lib/client/consent";
+import { loginHref } from "@/lib/authProtocol";
 import { preloadImage, requestShot } from "@/lib/client/directorClient";
 import { createPacer } from "@/lib/client/pacer";
 import { clearHistory, loadHistory, newId, saveHistory, type StoredMessage } from "@/lib/client/chatStorage";
@@ -40,6 +40,7 @@ import { hasSaBanData, loadSaBan } from "@/lib/saBan/load";
 import type { SaBanRef } from "@/lib/saBan/types";
 import { cleanModelText } from "@/lib/text";
 import { Portrait } from "@/components/Portrait";
+import { MenuButton } from "@/components/topbar/TopBar";
 
 interface UiMessage extends StoredMessage {
   /** streaming: đang chạy chữ; error: bị lỗi giữa chừng (không lưu vào lịch sử). */
@@ -84,6 +85,11 @@ function paintingIdOf(m: StoredMessage): string | null {
 /** Lời gọi chat lỗi kiểu này có thể do máy chủ đang khởi động lại hoặc chưa thức dậy: hỏi /api/health để biết. */
 const MAYBE_SERVER_DOWN = new Set<string>(["SERVER_DOWN", "NETWORK", "TIMEOUT"]);
 
+/** Phiên đăng nhập hết hoặc bị hủy giữa chừng (Phase 12): sang trang đăng nhập, xong quay lại đúng màn chat này. */
+function goLogin(): void {
+  window.location.assign(loginHref(window.location.pathname));
+}
+
 export function ChatScreen({ character }: { character: Character }) {
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -103,9 +109,7 @@ export function ChatScreen({ character }: { character: Character }) {
   const [lateMedia, setLateMedia] = useState<Set<string>>(() => new Set());
   // Giai đoạn sa bàn người dùng đang xem (bấm tới/lui) của lượt đang hiện; null: giai đoạn AI Đạo diễn chọn cho lượt.
   const [saBanNav, setSaBanNav] = useState<{ msgId: string; stage: string } | null>(null);
-  // Phase 7. consent: "unknown" lúc dựng sẵn trên server (CSS lo việc ẩn/hiện tờ thiếp theo cookie), rồi "yes"/"no".
-  const [consent, setConsent] = useState<"unknown" | "yes" | "no">("unknown");
-  const [consentBusy, setConsentBusy] = useState(false);
+  // Phase 12: xác nhận 18+ đã chuyển sang bước đồng ý lúc tạo tài khoản; ở đây chỉ còn tờ thiếp xem lại thông báo dữ liệu.
   const [noticeOpen, setNoticeOpen] = useState(false);
   // Hết giới hạn tần suất: mốc thời gian được gửi tiếp (chat) và lời báo minh họa tạm nghỉ (đạo diễn, tranh).
   const [chatRetryAt, setChatRetryAt] = useState(0);
@@ -117,7 +121,6 @@ export function ChatScreen({ character }: { character: Character }) {
   // Tranh của lượt cũ đã mất trên máy chủ (ổ đĩa Render bị xóa khi khởi động lại). null: chưa hỏi xong.
   const [lostPaintings, setLostPaintings] = useState<Set<string> | null>(null);
   const restoredPaintingsRef = useRef(new Set<string>());
-  const { navigate } = usePageTransition();
   const voice = useVoiceState();
   const greetingAutoPlayedRef = useRef<string | null>(null);
 
@@ -186,18 +189,12 @@ export function ChatScreen({ character }: { character: Character }) {
     };
   }, [character.id]);
 
-  // Bước xác nhận 18+: đọc cookie sau khi dựng trang.
-  useEffect(() => {
-    setConsent(hasConsentCookie() ? "yes" : "no");
-  }, []);
-
-  // Lời gọi minh họa bị chặn (vượt giới hạn / mất xác nhận): báo trong vùng minh họa hoặc hỏi xác nhận lại.
+  // Lời gọi minh họa bị chặn (vượt giới hạn / phiên đăng nhập đã hết): báo trong vùng minh họa hoặc mời đăng nhập lại.
   useEffect(
     () =>
       onApiNotice((n) => {
-        if (n.type === "consent-required") {
-          forgetConsent();
-          setConsent("no");
+        if (n.type === "auth-required") {
+          goLogin();
           return;
         }
         const until = Date.now() + n.retryAfterSec * 1000;
@@ -276,7 +273,7 @@ export function ChatScreen({ character }: { character: Character }) {
 
   // Nếu người dùng đã bật công tắc giọng đọc từ trước và mở cuộc trò chuyện mới: tự phát lời chào từ file thu sẵn (AC7).
   useEffect(() => {
-    if (!hydrated || consent !== "yes" || messages.length > 0 || !character.greeting) return;
+    if (!hydrated || messages.length > 0 || !character.greeting) return;
     if (greetingAutoPlayedRef.current === character.id) return;
     if (!getTtsEnabled()) return;
     greetingAutoPlayedRef.current = character.id;
@@ -285,7 +282,7 @@ export function ChatScreen({ character }: { character: Character }) {
       void playGreetingVoice(character.id, false);
     }, 950);
     return () => clearTimeout(t);
-  }, [hydrated, consent, messages.length, character.id, character.greeting]);
+  }, [hydrated, messages.length, character.id, character.greeting]);
 
   // Tự cuộn xuống cuối nếu người dùng đang ở gần cuối.
   useLayoutEffect(() => {
@@ -480,10 +477,7 @@ export function ChatScreen({ character }: { character: Character }) {
           setChatRetryAt(Date.now() + ((err as ClientChatError).retryAfterSec ?? 60) * 1000);
           setNow(Date.now());
         }
-        if (code === "CONSENT_REQUIRED") {
-          forgetConsent();
-          setConsent("no");
-        }
+        if (code === "AUTH_REQUIRED") goLogin();
         if (MAYBE_SERVER_DOWN.has(code) && navigator.onLine) {
           // Hỏi nhanh /api/health: máy chủ trả lời ngay thì giữ lỗi gốc; không thì báo máy chủ đang khởi động lại.
           const since = Date.now();
@@ -577,7 +571,7 @@ export function ChatScreen({ character }: { character: Character }) {
   };
 
   const chatWaitSec = Math.max(0, Math.ceil((chatRetryAt - now) / 1000));
-  const blocked = !online || chatWaitSec > 0 || serverWaiting || consent === "no";
+  const blocked = !online || chatWaitSec > 0 || serverWaiting;
   const canSend = hydrated && !busy && !blocked && input.trim().length > 0;
   const mediaWaitSec = mediaLimit ? Math.max(0, Math.ceil((mediaLimit.until - now) / 1000)) : 0;
   const limitNotice = mediaLimit && mediaWaitSec > 0 ? rateLimitMessage(mediaLimit.flow, mediaWaitSec) : null;
@@ -592,15 +586,6 @@ export function ChatScreen({ character }: { character: Character }) {
       return `Máy chủ đang khởi động lại, thường mất chừng một phút (đã chờ ${waited} giây). Trang sẽ báo khi sẵn sàng.`;
     }
     return errorMessage(code, character.title);
-  };
-
-  const acceptNotice = async () => {
-    setConsentBusy(true);
-    await acceptConsent();
-    setConsentBusy(false);
-    setConsent("yes");
-    if (error === "CONSENT_REQUIRED") setError(null);
-    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   };
 
   // Vùng minh họa hiện tư liệu của lượt người dùng vừa bấm "Có tư liệu", nếu không thì của lượt gần nhất có tư liệu.
@@ -685,7 +670,8 @@ export function ChatScreen({ character }: { character: Character }) {
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col">
+    // chat-root: cao bằng màn hình trừ thanh trên cùng; trên điện thoại thanh chung ẩn (globals.css, Phase 12).
+    <div className="chat-root flex h-[calc(100dvh-var(--topbar-h))] flex-col">
       {/* Thanh đầu: sơn then, nền đặc (không kính mờ). */}
       <header className="lacquer-bar on-then shrink-0">
         <div className="mx-auto flex max-w-6xl items-center gap-1 px-1.5 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5">
@@ -726,9 +712,12 @@ export function ChatScreen({ character }: { character: Character }) {
               onClick={() => (messages.length === 0 && !error ? resetConversation() : setConfirmReset(true))}
               className="min-h-11 shrink-0 rounded-md border border-dong/60 px-2 text-[13px] text-quy transition hover:border-quy hover:bg-quy/10 active:scale-[0.97] sm:px-3 sm:text-sm"
             >
-              Cuộc trò chuyện mới
+              <span className="sm:hidden">Cuộc mới</span>
+              <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
             </button>
           )}
+          {/* Phase 12, phương án A: trên điện thoại thanh chung ẩn, nút mục lục nằm ở đây. */}
+          <MenuButton className="md:hidden" />
         </div>
       </header>
       {/* Thông báo AI, link về dữ liệu trò chuyện và hai nút âm thanh độc lập (Phase 10). */}
@@ -892,17 +881,8 @@ export function ChatScreen({ character }: { character: Character }) {
         </section>
       </div>
 
-      {/* Bước xác nhận 18+ và thông báo dữ liệu (Phase 7). */}
-      {consent !== "yes" && (
-        <ConsentDialog
-          mode="ask"
-          ssrGate={consent === "unknown"}
-          busy={consentBusy}
-          onAccept={() => void acceptNotice()}
-          onDecline={() => navigate("/")}
-        />
-      )}
-      {consent === "yes" && noticeOpen && <ConsentDialog mode="read" onClose={() => setNoticeOpen(false)} />}
+      {/* Xem lại thông báo dữ liệu (Phase 7; Phase 12 cập nhật nội dung theo tài khoản). */}
+      {noticeOpen && <ConsentDialog mode="read" onClose={() => setNoticeOpen(false)} />}
     </div>
   );
 }

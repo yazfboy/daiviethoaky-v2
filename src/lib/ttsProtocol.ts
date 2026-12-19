@@ -29,4 +29,4 @@ export interface TtsRequestBody {
   text: string;
 }
 
-export type TtsErrorCode = "INVALID_REQUEST" | "CONSENT_REQUIRED" | "RATE_LIMITED" | "TTS_UNAVAILABLE";
+export type TtsErrorCode = "INVALID_REQUEST" | "CONSENT_REQUIRED" | "AUTH_REQUIRED" | "RATE_LIMITED" | "TTS_UNAVAILABLE";

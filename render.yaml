@@ -24,5 +24,26 @@ services:
       # Khóa ký đề bài tranh: Render tự sinh, cố định qua các lần deploy.
       - key: PAINTING_BRIEF_SECRET
         generateValue: true
+      # Phase 12: tài khoản Google, cơ sở dữ liệu Neon, mail qua Gmail API (cách lấy: docs/huong-dan-trien-khai.md).
+      - key: APP_URL
+        value: https://dai-viet-hoa-ky.onrender.com
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: MAIL_GOOGLE_CLIENT_ID
+        sync: false
+      - key: MAIL_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MAIL_GOOGLE_REFRESH_TOKEN
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: FEEDBACK_TO
+        sync: false
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"

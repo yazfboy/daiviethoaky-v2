@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { DataNotice } from "@/components/DataNotice";
 import { inertOthers } from "@/lib/client/consent";
 
 /**
  * Tờ thiếp "Đôi lời trước khi trò chuyện" (Phase 7): xác nhận 18+ kèm thông báo dữ liệu.
+ * Phase 12: xác nhận 18+ chuyển sang bước đồng ý lúc tạo tài khoản (/dang-ky); app chỉ còn dùng mode "read" (link
+ * "Về dữ liệu trò chuyện"). Nội dung thông báo ở DataNotice.
  * - mode "ask": lần đầu vào màn chat; chỉ đóng bằng "Tôi đủ 18 tuổi, vào trò chuyện" hoặc "Quay về", Esc không đóng.
  * - mode "read": xem lại thông báo từ link "Về dữ liệu trò chuyện"; nút "Đã hiểu", Esc đóng được.
  * - ssrGate: bản dựng sẵn trên server cho màn chat; CSS ẩn đi nếu script đầu trang thấy đã xác nhận (không chớp).
@@ -82,23 +85,8 @@ export function ConsentDialog({
         <h2 id={titleId} className="font-display pr-12 text-2xl leading-tight text-cinnabar-deep sm:text-[1.7rem]">
           Đôi lời trước khi trò chuyện
         </h2>
-        <div id={bodyId} className="mt-4 space-y-3 text-[15px] leading-relaxed text-ink-soft">
-          <p>
-            Các nhân vật ở đây do AI nhập vai theo sử liệu. Lời họ nói có thể sai, gặp chi tiết quan trọng bạn nên tra lại
-            sách sử.
-          </p>
-          <p>
-            Những gì bạn gõ được gửi tới Gemini, dịch vụ AI miễn phí của Google. Ở gói miễn phí, Google có thể dùng nội dung
-            này để cải tiến sản phẩm của họ, nên bạn{" "}
-            <strong className="font-semibold text-ink">đừng gõ họ tên, số điện thoại, địa chỉ hay chuyện riêng tư</strong>.
-          </p>
-          <p>
-            Giọng đọc nhân vật do AI tạo. Khi bạn bật giọng đọc, lời đáp của nhân vật được gửi tới Google Gemini TTS (dịch vụ
-            chuyển chữ thành tiếng của Google) để đọc thành tiếng.
-          </p>
-          <p>Lịch sử trò chuyện chỉ nằm trong trình duyệt này, máy chủ không lưu lại.</p>
-          <p>Chân dung là tranh minh họa, không phải chân dung thật.</p>
-          <p className="text-ink">Trang dành cho người từ 18 tuổi trở lên.</p>
+        <div id={bodyId} className="mt-4">
+          <DataNotice />
         </div>
         <div className="mt-6 flex flex-wrap items-center gap-2">
           {mode === "ask" ? (

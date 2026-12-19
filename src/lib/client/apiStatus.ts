@@ -1,9 +1,10 @@
 import type { RateFlow, RateLimitedBody } from "@/lib/guardProtocol";
 
 // Phase 7: các lời gọi minh họa (đạo diễn, tranh) vẫn lặng lẽ trả "không có minh họa" khi lỗi, nhưng báo cho
-// màn chat biết hai trường hợp người dùng cần thấy: vượt giới hạn tần suất (kèm thời gian chờ) và chưa xác nhận 18+.
+// màn chat biết hai trường hợp người dùng cần thấy: vượt giới hạn tần suất (kèm thời gian chờ) và phiên đăng nhập đã hết
+// (Phase 12: HTTP 401, thay cho 403 chưa xác nhận 18+ của Phase 7).
 
-export type ApiNotice = { type: "rate-limited"; flow: RateFlow; retryAfterSec: number } | { type: "consent-required" };
+export type ApiNotice = { type: "rate-limited"; flow: RateFlow; retryAfterSec: number } | { type: "auth-required" };
 
 type Listener = (n: ApiNotice) => void;
 const listeners = new Set<Listener>();
@@ -29,20 +30,13 @@ export async function retryAfterOf(res: Response): Promise<number> {
   return Number.isFinite(sec) && sec > 0 ? Math.ceil(sec) : 60;
 }
 
-/** Gọi khi một lời gọi minh họa trả mã lỗi: phát thông báo nếu là 429 hoặc 403 chưa xác nhận. */
+/** Gọi khi một lời gọi minh họa trả mã lỗi: phát thông báo nếu là 429 hoặc 401 phiên đăng nhập đã hết. */
 export async function noteFailure(res: Response, flow: RateFlow): Promise<void> {
   if (res.status === 429) {
     emit({ type: "rate-limited", flow, retryAfterSec: await retryAfterOf(res) });
     return;
   }
-  if (res.status === 403) {
-    try {
-      const data = (await res.clone().json()) as { error?: { code?: string } };
-      if (data?.error?.code === "CONSENT_REQUIRED") emit({ type: "consent-required" });
-    } catch {
-      // bỏ qua
-    }
-  }
+  if (res.status === 401) emit({ type: "auth-required" });
 }
 
 /** Hỏi /api/health; true khi chính app trả lời (không phải trang chờ của Render). */

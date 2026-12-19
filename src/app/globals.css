@@ -635,3 +635,61 @@ html[data-consent="1"] .consent-gate-ssr {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Thanh trên cùng và tài khoản (Phase 12)                              */
+/* ------------------------------------------------------------------ */
+
+/* Chiều cao thanh: 48 px trên màn hẹp, 56 px từ 1024 px. Trang lấy phần còn lại của màn hình nên không cuộn thừa. */
+:root {
+  --topbar-h: 3rem;
+}
+@media (min-width: 1024px) {
+  :root {
+    --topbar-h: 3.5rem;
+  }
+}
+/* Màn chat trên điện thoại (phương án A): ẩn thanh chung, đầu màn chat có nút mục lục thay vào. */
+@media (max-width: 767.98px) {
+  html:has(.chat-root) {
+    --topbar-h: 0px;
+  }
+  html:has(.chat-root) .topbar {
+    display: none;
+  }
+}
+/* Trang (trang chủ, 404...) dùng min-h-dvh: trừ phần thanh trên cùng. */
+.page-root > main.min-h-dvh {
+  min-height: calc(100dvh - var(--topbar-h));
+}
+
+/* Lúc dựng sẵn chưa biết đăng nhập hay chưa: script đầu trang đặt html[data-auth] theo cookie dvhk_dn. */
+html[data-auth="1"] .auth-guest,
+html:not([data-auth="1"]) .auth-user {
+  display: none;
+}
+
+.topbar-pop {
+  animation: topbar-pop 0.16s ease-out both;
+}
+@keyframes topbar-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.mobile-menu {
+  animation: mobile-menu-in 0.2s ease-out both;
+}
+@keyframes mobile-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar-pop,
+  .mobile-menu {
+    animation: none !important;
+  }
+}

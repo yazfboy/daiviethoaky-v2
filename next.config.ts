@@ -5,9 +5,10 @@ import type { NextConfig } from "next";
  * - img-src: ảnh chỉ tải từ chính site và máy chủ ảnh Wikimedia Commons (Phase 3). Khớp ALLOWED_IMAGE_HOSTS trong
  *   src/lib/media/urls.ts. Sa bàn (Phase 8) là SVG vẽ ngay trong trang, không tải ảnh từ nơi khác.
  * - frame-src: không cho nhúng khung nào (video YouTube đã gỡ ở Phase 8).
+ * - Phase 12: ảnh đại diện tài khoản Google (lh3.googleusercontent.com...).
  */
 const CSP = [
-  "img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org",
+  "img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://*.googleusercontent.com",
   "frame-src 'none'",
 ].join("; ");
 

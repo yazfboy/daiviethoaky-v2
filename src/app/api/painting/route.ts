@@ -2,7 +2,7 @@ import { getCharacter } from "@/lib/characters";
 import { MAX_QUESTION_CHARS, paintingTimeoutMs, sanitizePaintingBrief, type PaintingResponse } from "@/lib/paintingProtocol";
 import { verifyPaintingBrief } from "@/lib/server/painting/briefSign";
 import { formatPaintingLog, generatePainting } from "@/lib/server/painting/pipeline";
-import { consentRequired, hasConsent, rateLimit } from "@/lib/server/requestGuard";
+import { requireAiUser, rateLimit } from "@/lib/server/requestGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 // Chạy độc lập với /api/chat và /api/director. Lỗi / tắt / trượt kiểm định thì vẫn trả 200 với painting: null.
 
 export async function POST(req: Request): Promise<Response> {
-  if (!hasConsent(req)) return consentRequired();
+  // Phase 12: phải đăng nhập (chỉ kiểm chữ ký cookie, không đợi CSDL).
+  const who = requireAiUser(req);
+  if (who instanceof Response) return who;
   let body: unknown;
   try {
     body = await req.json();
@@ -28,7 +30,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!verifyPaintingBrief(character.id, question, brief, sig)) {
     return Response.json({ error: { code: "BAD_SIGNATURE" } }, { status: 400 });
   }
-  const limited = rateLimit(req, "painting");
+  const limited = rateLimit(req, "painting", who.uid);
   if (limited) return limited;
 
   const outcome = await generatePainting({

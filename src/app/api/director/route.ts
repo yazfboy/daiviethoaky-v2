@@ -3,7 +3,7 @@ import { validateChatBody } from "@/lib/server/conversation";
 import { decideShot, formatDirectorLog } from "@/lib/server/director";
 import { signPaintingBrief } from "@/lib/server/painting/briefSign";
 import { isPaintingEnabled } from "@/lib/server/painting/paintingAi";
-import { consentRequired, hasConsent, rateLimit } from "@/lib/server/requestGuard";
+import { requireAiUser, rateLimit } from "@/lib/server/requestGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,9 @@ export const dynamic = "force-dynamic";
 // Chạy độc lập với /api/chat. Đạo diễn lỗi thì vẫn trả 200 với shot "none" để chat không bị ảnh hưởng.
 
 export async function POST(req: Request): Promise<Response> {
-  if (!hasConsent(req)) return consentRequired();
+  // Phase 12: phải đăng nhập (chỉ kiểm chữ ký cookie, không đợi CSDL).
+  const who = requireAiUser(req);
+  if (who instanceof Response) return who;
   let body: unknown;
   try {
     body = await req.json();
@@ -22,7 +24,7 @@ export async function POST(req: Request): Promise<Response> {
 
   const v = validateChatBody(body);
   if (!v.ok) return Response.json({ error: { code: v.code } }, { status: 400 });
-  const limited = rateLimit(req, "director");
+  const limited = rateLimit(req, "director", who.uid);
   if (limited) return limited;
 
   const rawShown = (body as { shown?: unknown }).shown;

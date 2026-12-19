@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LazyMotion, MotionConfig, m, useReducedMotion } from "motion/react";
 import { whenLoaded } from "./afterLoad";
 import { bayVao, moMan, sanSang } from "./rong/dieuKhien";
+import { gatedHref } from "@/lib/client/account";
 import { fadeOutEnterSfx, playEnterSfx, stopEnterSfx, warmSfxBuffers } from "@/lib/client/sfxPlayer";
 import { DrumBackdrop } from "./DrumBackdrop";
 import {
@@ -51,8 +52,10 @@ let firstPaintDone = false;
  * Từ màn chính vào trò chuyện (Phase 9): rồng bay quét qua, lửa phủ kín màn hình rồi mới đổi route, màn chat dựng xong thì
  * lửa cháy lộ ra (tổng tối đa 1,2 s). Rồng chưa nạp xong hoặc máy không có GPU thì dùng kiểu mờ + trượt ở trên.
  * Giảm chuyển động: đổi trang tức thì.
+ * Phase 12: trang cần đăng nhập mà máy chưa đăng nhập thì đi thẳng sang trang đăng nhập (mờ + trượt, không rồng);
+ * rồng chỉ bay khi vào màn trò chuyện. `chrome` (thanh trên cùng) vẽ ngoài khối chuyển trang nên đứng yên khi đổi trang.
  */
-export function PageTransitionProvider({ children }: { children: React.ReactNode }) {
+export function PageTransitionProvider({ children, chrome }: { children: React.ReactNode; chrome?: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -96,14 +99,15 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
   }, [pending]);
 
   const navigate = useCallback(
-    (href: string) => {
+    (rawHref: string) => {
+      const href = gatedHref(rawHref);
       if (href === pathname || pendingRef.current) return;
       if (reduce) {
         router.push(href);
         return;
       }
       pendingRef.current = href;
-      if (sceneOf(pathname) === "hero" && sceneOf(href) === "chat" && sanSang()) {
+      if (sceneOf(pathname) === "hero" && href.startsWith("/tro-chuyen/") && sanSang()) {
         const html = document.documentElement;
         playEnterSfx();
         bayVao((s) => {
@@ -137,11 +141,12 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
   return (
     <Ctx.Provider value={value}>
       <DrumBackdrop />
+      {chrome}
       <LazyMotion features={loadFeatures} strict>
         <MotionConfig reducedMotion="user">
           <m.div
             key={pathname}
-            className="flex min-h-dvh flex-col"
+            className="page-root flex min-h-[calc(100dvh-var(--topbar-h))] flex-col"
             initial={reduce || dragon || !firstPaintDone ? false : { opacity: 0, y: forward ? 18 : -14, scale: forward ? 1 : 0.985 }}
             animate={
               leaving
@@ -170,7 +175,7 @@ export function TransitionLink({
 }: LinkProps & { href: string }) {
   const { navigate, scene } = usePageTransition();
   const warm = () => {
-    if (scene === "hero" && sceneOf(href) === "chat") warmSfxBuffers();
+    if (scene === "hero" && href.startsWith("/tro-chuyen/")) warmSfxBuffers();
   };
   const handle = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);

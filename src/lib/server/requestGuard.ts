@@ -1,32 +1,26 @@
 import "server-only";
 
-import { CONSENT_COOKIE, SESSION_COOKIE, type RateFlow, type RateLimitedBody } from "@/lib/guardProtocol";
+import type { RateFlow, RateLimitedBody } from "@/lib/guardProtocol";
+import { aiUser, authRequired } from "@/lib/server/auth";
 import { limiter, rateLimitEnabled, rulesFor } from "@/lib/server/rateLimit";
+import { cookieFrom } from "@/lib/server/sessionToken";
 
-// Chốt chặn chung cho các API tốn tài nguyên (chat, đạo diễn, tranh), Phase 7:
-// 1. Chưa xác nhận 18+ (thiếu cookie dvhk_18) → 403 CONSENT_REQUIRED, kể cả khi gọi thẳng API.
-// 2. Vượt giới hạn tần suất theo phiên hoặc theo IP → 429 RATE_LIMITED kèm Retry-After.
+// Chốt chặn chung cho các API tốn tài nguyên (chat, đạo diễn, tranh, giọng đọc):
+// 1. Phase 12: không có phiên đăng nhập hợp lệ → 401 AUTH_REQUIRED, kể cả khi gọi thẳng API (thay cho 403 18+ Phase 7;
+//    xác nhận 18+ nay gắn với tài khoản, có phiên tức là đã xác nhận).
+// 2. Vượt giới hạn tần suất theo tài khoản hoặc theo IP → 429 RATE_LIMITED kèm Retry-After.
 
 export function readCookie(req: Request, name: string): string | undefined {
-  const header = req.headers.get("cookie");
-  if (!header) return undefined;
-  for (const part of header.split(";")) {
-    const i = part.indexOf("=");
-    if (i < 0) continue;
-    if (part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
-  }
-  return undefined;
+  return cookieFrom(req.headers.get("cookie"), name);
 }
 
-export function hasConsent(req: Request): boolean {
-  return readCookie(req, CONSENT_COOKIE) === "1";
-}
-
-const SID = /^[A-Za-z0-9_-]{16,64}$/;
-
-export function sessionId(req: Request): string | undefined {
-  const sid = readCookie(req, SESSION_COOKIE);
-  return sid && SID.test(sid) ? sid : undefined;
+/**
+ * Kiểm phiên cho API AI: trả mã tài khoản, hoặc phản hồi 401 để route trả về ngay.
+ * Chỉ kiểm chữ ký cookie, không đợi CSDL (không làm chậm chữ đầu).
+ */
+export function requireAiUser(req: Request): { uid: string } | Response {
+  const c = aiUser(req);
+  return c ? { uid: c.uid } : authRequired();
 }
 
 /**
@@ -44,18 +38,15 @@ export function clientIp(req: Request): string {
   return ip.trim().slice(0, 64) || "local";
 }
 
-export function consentRequired(): Response {
-  return Response.json({ error: { code: "CONSENT_REQUIRED" } }, { status: 403, headers: { "Cache-Control": "no-store" } });
-}
-
-/** Ghi nhận một lần gọi luồng `flow`; vượt mức thì trả phản hồi 429, còn lại trả null. */
-export function rateLimit(req: Request, flow: RateFlow): Response | null {
+/**
+ * Ghi nhận một lần gọi luồng `flow`; vượt mức thì trả phản hồi 429, còn lại trả null.
+ * `uid`: mã tài khoản (Phase 12); chưa đăng nhập thì mức "theo phiên" áp cho cả IP đó.
+ */
+export function rateLimit(req: Request, flow: RateFlow, uid?: string): Response | null {
   if (!rateLimitEnabled()) return null;
   const rules = rulesFor(flow);
   const ip = clientIp(req);
-  const sid = sessionId(req);
-  // Không có mã phiên (vd gọi thẳng API không kèm cookie): mức theo phiên áp cho cả IP đó.
-  const sessionKey = sid ? `${flow}:s:${sid}` : `${flow}:s-ip:${ip}`;
+  const sessionKey = uid ? `${flow}:u:${uid}` : `${flow}:s-ip:${ip}`;
   const r = limiter.take([
     { key: sessionKey, rules: rules.session },
     { key: `${flow}:ip:${ip}`, rules: rules.ip },
@@ -80,4 +71,9 @@ export function logExcerpt(text: string, max = 40): string {
   if (!logUserText()) return "(ẩn)";
   const q = text.replace(/\s+/g, " ").trim();
   return q.length > max ? `${q.slice(0, max)}…` : q;
+}
+
+/** Email trong log: chỉ hiện khi LOG_USER_TEXT bật, còn không thì "(ẩn)". */
+export function logEmail(email: string): string {
+  return logUserText() ? email : "(ẩn)";
 }
