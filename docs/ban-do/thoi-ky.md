@@ -1,6 +1,6 @@
 # Thời kỳ và địa danh trên bản đồ 4.000 năm
 
-Trạng thái: **chờ chủ dự án duyệt**. Cách làm, ký hiệu và quy ước xem `README.md` cùng thư mục.
+Trạng thái: **Đã duyệt ngày 19/12/2026** (chủ dự án). Các mục "cần đối chiếu" vẫn giữ nhãn để kiểm thêm khi có nguyên văn. Cách làm, ký hiệu và quy ước xem `README.md` cùng thư mục.
 
 - 9 thời kỳ và khung kết "Việt Nam ngày nay"; 37 điểm.
 - Tọa độ ghi `[kinh độ, vĩ độ]`. "Chắc chắn": di tích hoặc địa danh đã xác định. "Gần đúng": vẽ vòng nét đứt.

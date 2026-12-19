@@ -1,6 +1,6 @@
 # Bản đồ 4.000 năm (trang chủ)
 
-Trạng thái: **chờ chủ dự án duyệt** (mốc 1 của Phase 11). Khi duyệt, chủ dự án ghi dòng "Đã duyệt ngày …" vào đây và vào `thoi-ky.md`; trước đó dữ liệu chưa lên web.
+Trạng thái: **Đã duyệt ngày 19/12/2026** (chủ dự án, mốc 1 của Phase 11). Cùng lần duyệt: nền dùng Natural Earth và dữ liệu độ cao AWS Terrain Tiles; phong cách thủy mặc theo ảnh mẫu chủ dự án gửi (chỉ học cách vẽ, không đồ lại).
 
 Phase 11 đặt lên cột trái trang chủ một bản đồ Việt Nam đi qua các thời kỳ, từ Văn Lang – Âu Lạc tới nhà Nguyễn trước năm 1858, khép lại bằng khung "Việt Nam ngày nay". File này ghi cách làm; dữ liệu từng thời kỳ ở `thoi-ky.md`.
 
