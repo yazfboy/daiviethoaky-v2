@@ -717,6 +717,8 @@ html[data-consent="1"] .consent-gate-ssr {
 }
 .ban-do-dau,
 .ban-do-tomtat,
+.ban-do-nut-chu,
+.ban-do-moc-ten,
 .ban-do-chu-giai {
   text-shadow:
     0 0 3px var(--halo),
@@ -737,12 +739,12 @@ html[data-consent="1"] .consent-gate-ssr {
   overflow: hidden;
   pointer-events: none;
   background: rgba(21, 16, 12, 0.8);
-  /* --day: khoảng từ đáy vùng điểm tới đáy lớp cảnh. Nền tan hết ngay dưới vùng điểm, nhường chỗ cho nút và chữ. */
-  mask-image: linear-gradient(180deg, transparent, #000 9%, #000 calc(100% - var(--day, 0px) - 10px), transparent calc(100% - var(--day, 0px) + 60px));
+  /* --day: khoảng từ đáy vùng điểm tới đáy lớp cảnh. Nền tan hết ở đáy vùng điểm: nét bờ biển, biên giới không được chạy sau chữ của hàng nút và dải mốc. */
+  mask-image: linear-gradient(180deg, transparent, #000 9%, #000 calc(100% - var(--day, 0px) - 56px), transparent calc(100% - var(--day, 0px) + 4px));
 }
 @media (min-width: 1280px) {
   .ban-do-canh {
-    mask-image: linear-gradient(180deg, #000 calc(100% - var(--day, 0px) - 10px), transparent calc(100% - var(--day, 0px) + 70px));
+    mask-image: linear-gradient(180deg, #000 calc(100% - var(--day, 0px) - 56px), transparent calc(100% - var(--day, 0px) + 4px));
   }
 }
 .ban-do-nen {

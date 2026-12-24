@@ -288,6 +288,12 @@ export function BanDo({ shown }: BanDoProps) {
     };
   }, [openId, closeCard]);
   useEffect(() => setOpenId(null), [idx]);
+  // Nút đang giữ focus (nút đóng thẻ, điểm của thời kỳ cũ) có thể bị gỡ khỏi trang, khi đó trình duyệt không báo blur.
+  // Nên mỗi lần mở, đóng thẻ hay đổi thời kỳ thì đọc lại focus thật, nếu không bản đồ sẽ kẹt ở trạng thái tạm ngưng.
+  useEffect(() => {
+    const a = document.activeElement;
+    setFocusMap(!!a && !!areaRef.current?.contains(a) && a.matches(":focus-visible"));
+  }, [openId, idx]);
 
   // Bố cục điểm và chữ cố định ở khung hiện tại.
   const W = size?.W ?? 0;
