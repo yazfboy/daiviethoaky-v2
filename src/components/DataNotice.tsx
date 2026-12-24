@@ -1,5 +1,5 @@
 /**
- * Thông báo dữ liệu (Phase 12): dùng ở bước đồng ý lần đầu đăng nhập (/dang-ky), ở link "Về dữ liệu trò chuyện" và
+ * Thông báo dữ liệu (Phase 12): dùng ở bước tạo tài khoản (/dang-nhap), ở link "Về dữ liệu trò chuyện" và
  * trong trang Giới thiệu. Nói rõ có gì được lưu, lưu ở đâu, gửi đi đâu, xóa thế nào.
  */
 export function DataNotice({ className = "" }: { className?: string }) {
@@ -15,8 +15,9 @@ export function DataNotice({ className = "" }: { className?: string }) {
         thì trình duyệt có thể xóa mất lịch sử.
       </p>
       <p>
-        <strong className="font-semibold text-ink">Tài khoản Google.</strong> App đọc tên, email và ảnh đại diện để bạn đăng nhập. Ba thứ này nằm trong cookie ở
-        trình duyệt của bạn, máy chủ không lưu lại, không có mật khẩu.
+        <strong className="font-semibold text-ink">Tài khoản.</strong> Tên và mật khẩu cũng chỉ nằm trong trình duyệt này, mật khẩu ở dạng đã băm nên
+        không ai đọc ngược lại được, kể cả bạn khi quên. Đừng dùng lại mật khẩu của email hay ngân hàng. Máy chủ chỉ nhận một mã ngẫu nhiên
+        để biết bạn đã đăng nhập, và dùng địa chỉ mạng (IP) để chặn gọi dồn, không lưu lại.
       </p>
       <p>
         <strong className="font-semibold text-ink">Gửi cho AI.</strong> Những gì bạn gõ đi qua máy chủ của app (Render, đặt ở Mỹ) rồi tới Gemini, dịch vụ AI miễn phí của Google
@@ -28,8 +29,8 @@ export function DataNotice({ className = "" }: { className?: string }) {
         <strong className="font-semibold text-ink">Góp ý.</strong> Gửi từ ứng dụng mail của bạn, nên người nhận thấy địa chỉ mail của bạn.
       </p>
       <p>
-        <strong className="font-semibold text-ink">Xóa thế nào.</strong> Xóa từng cuộc ở trang Lịch sử, hoặc chọn “Xóa dữ liệu trên máy này” trong menu ảnh đại
-        diện để xóa hết và đăng xuất.
+        <strong className="font-semibold text-ink">Xóa thế nào.</strong> Xóa từng cuộc ở trang Lịch sử, hoặc chọn “Xóa tài khoản” trong menu tài khoản để xóa hết
+        khỏi máy này.
       </p>
       <p>Chân dung nhân vật là tranh minh họa, không phải chân dung thật.</p>
       <p className="text-ink">Trang dành cho người từ 18 tuổi trở lên.</p>

@@ -24,14 +24,5 @@ services:
       # Khóa ký đề bài tranh: Render tự sinh, cố định qua các lần deploy.
       - key: PAINTING_BRIEF_SECRET
         generateValue: true
-      # Phase 12: đăng nhập Google (cách lấy: docs/huong-dan-trien-khai.md, mục D).
-      - key: APP_URL
-        value: https://dai-viet-hoa-ky.onrender.com
-      - key: AUTH_SECRET
-        generateValue: true
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"

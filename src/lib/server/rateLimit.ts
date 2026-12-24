@@ -24,8 +24,7 @@ export const DEFAULT_RULES: Record<RateFlow, FlowRules> = {
   painting: { session: [{ max: 3, windowSec: 600 }, { max: 8, windowSec: 3600 }], ip: [{ max: 10, windowSec: 600 }] },
   tts: { session: [{ max: 12, windowSec: 60 }, { max: 90, windowSec: 3600 }], ip: [{ max: 60, windowSec: 60 }, { max: 450, windowSec: 3600 }] },
   // Phase 12. "session" ở đây là theo tài khoản (hoặc theo IP khi chưa đăng nhập).
-  login: { session: [{ max: 10, windowSec: 600 }], ip: [{ max: 30, windowSec: 600 }, { max: 100, windowSec: 3600 }] },
-  account: { session: [{ max: 10, windowSec: 600 }], ip: [{ max: 30, windowSec: 600 }] },
+  login: { session: [{ max: 30, windowSec: 600 }], ip: [{ max: 60, windowSec: 600 }] },
 };
 
 function parseRules(list: string): Rule[] | null {

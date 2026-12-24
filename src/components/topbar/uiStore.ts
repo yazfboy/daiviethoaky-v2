@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 import type { CharacterId } from "@/lib/characters";
 
-// Tấm nào của thanh trên cùng đang mở (Phase 12): mục lục điện thoại, Góp ý, Cài đặt, đăng xuất, xóa dữ liệu trên máy.
+// Tấm nào của thanh trên cùng đang mở (Phase 12): mục lục điện thoại, Góp ý, Cài đặt, đăng xuất, xóa tài khoản.
 // Dùng chung giữa thanh trên cùng và đầu màn chat trên điện thoại (phương án A: nút mục lục nằm ở đầu màn chat).
 
-export type TopPanel = "menu" | "feedback" | "settings" | "logout" | "forget-device" | null;
+export type TopPanel = "menu" | "feedback" | "settings" | "logout" | "delete-account" | null;
 
 /** Lời đáp đang bị "Báo sai sử"; null: góp ý chung. */
 export interface ReportTarget {

@@ -6,7 +6,7 @@ import { inertOthers } from "@/lib/client/consent";
 
 /**
  * Tờ thiếp "Đôi lời trước khi trò chuyện" (Phase 7): xác nhận 18+ kèm thông báo dữ liệu.
- * Phase 12: xác nhận 18+ chuyển sang bước đồng ý lúc tạo tài khoản (/dang-ky); app chỉ còn dùng mode "read" (link
+ * Phase 12: xác nhận 18+ chuyển sang bước tạo tài khoản (/dang-nhap); app chỉ còn dùng mode "read" (link
  * "Về dữ liệu trò chuyện"). Nội dung thông báo ở DataNotice.
  * - mode "ask": lần đầu vào màn chat; chỉ đóng bằng "Tôi đủ 18 tuổi, vào trò chuyện" hoặc "Quay về", Esc không đóng.
  * - mode "read": xem lại thông báo từ link "Về dữ liệu trò chuyện"; nút "Đã hiểu", Esc đóng được.

@@ -1,8 +1,8 @@
 // Giao thức chung giữa trình duyệt và server cho giới hạn tần suất (Phase 7).
 // Phase 12: bước xác nhận 18+ chuyển sang tài khoản (xem authProtocol.ts); cookie dvhk_18, dvhk_sid cũ không dùng nữa.
 
-/** Các luồng có giới hạn tần suất. login, account: Phase 12. */
-export type RateFlow = "chat" | "director" | "painting" | "tts" | "login" | "account";
+/** Các luồng có giới hạn tần suất. login: Phase 12. */
+export type RateFlow = "chat" | "director" | "painting" | "tts" | "login";
 
 /** Thân phản hồi HTTP 401 khi gọi API cần đăng nhập mà không có phiên hợp lệ (Phase 12). */
 export interface AuthRequiredBody {
@@ -37,7 +37,5 @@ export function rateLimitMessage(flow: RateFlow, sec: number): string {
       return "Giọng đọc tạm nghỉ.";
     case "login":
       return `Bạn đăng nhập hơi nhiều lần liền. Khoảng ${w} nữa thử lại nhé.`;
-    case "account":
-      return `Thao tác hơi dồn. Khoảng ${w} nữa thử lại nhé.`;
   }
 }

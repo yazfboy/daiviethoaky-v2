@@ -1,5 +1,5 @@
 // Tiện ích cho các hộp thoại (Phase 7). Phase 12: xác nhận 18+ chuyển sang bước đồng ý gắn với tài khoản
-// (trang /dang-ky); cookie dvhk_18 và hàm đọc/ghi cookie đó đã bỏ.
+// (trang /dang-nhap); cookie dvhk_18 và hàm đọc/ghi cookie đó đã bỏ.
 
 /**
  * Đặt `inert` cho mọi phần tử nằm ngoài `node` (đi từ node lên tới body, khóa các nhánh anh em ở từng tầng),

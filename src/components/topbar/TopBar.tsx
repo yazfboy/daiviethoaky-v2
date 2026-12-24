@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { Portrait } from "@/components/Portrait";
 import { loginHref } from "@/lib/authProtocol";
@@ -10,7 +10,7 @@ import { useAccount } from "@/lib/client/account";
 import { inertOthers } from "@/lib/client/consent";
 import { OPEN_LATEST_EVENT } from "@/lib/client/events";
 import { CHARACTERS } from "@/lib/characters";
-import { AvatarFallback, CaretMark, CloseMark, MenuMark } from "./icons";
+import { Avatar, CaretMark, CloseMark, MenuMark } from "./icons";
 import { closePanel, openFeedback, openPanel, useTopPanel } from "./uiStore";
 import { useMenu } from "./useMenu";
 
@@ -23,7 +23,7 @@ import { useMenu } from "./useMenu";
 const FeedbackDialog = dynamic(() => import("./FeedbackDialog").then((m) => m.FeedbackDialog), { ssr: false });
 const SettingsDialog = dynamic(() => import("./SettingsDialog").then((m) => m.SettingsDialog), { ssr: false });
 const LogoutDialog = dynamic(() => import("./AccountDialogs").then((m) => m.LogoutDialog), { ssr: false });
-const ForgetDeviceDialog = dynamic(() => import("./AccountDialogs").then((m) => m.ForgetDeviceDialog), { ssr: false });
+const DeleteAccountDialog = dynamic(() => import("./AccountDialogs").then((m) => m.DeleteAccountDialog), { ssr: false });
 
 const NAV_ITEM =
   "relative inline-flex min-h-11 items-center gap-1.5 rounded px-3 text-[15px] text-cream transition-colors hover:text-quy aria-[current=page]:text-quy aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:bottom-1.5 aria-[current=page]:after:h-px aria-[current=page]:after:bg-quy";
@@ -72,7 +72,7 @@ export function TopBar() {
       </header>
 
       {panel === "menu" && <MobileMenu />}
-      {panel === "forget-device" && <ForgetDeviceDialog />}
+      {panel === "delete-account" && <DeleteAccountDialog />}
       {panel === "logout" && <LogoutDialog />}
       {panel === "feedback" && <FeedbackDialog />}
       {panel === "settings" && <SettingsDialog />}
@@ -141,22 +141,6 @@ function ChatPicker() {
   );
 }
 
-function Avatar({ name, picture, className = "h-9 w-9" }: { name?: string; picture?: string | null; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  if (!picture || broken) return <AvatarFallback name={name} className={className} />;
-  return (
-    <img
-      src={picture}
-      alt=""
-      width={36}
-      height={36}
-      referrerPolicy="no-referrer"
-      onError={() => setBroken(true)}
-      className={`rounded-full object-cover ring-1 ring-dong/50 ${className}`}
-    />
-  );
-}
-
 /**
  * Nút tài khoản. Lúc dựng sẵn trên server chưa biết đăng nhập hay chưa, nên vẽ cả hai; CSS theo html[data-auth]
  * (script đầu trang đặt từ cookie dvhk_dn) ẩn bản không đúng, không chớp và không xô lệch bố cục.
@@ -194,7 +178,7 @@ function UserMenu({ ssrOnly }: { ssrOnly: boolean }) {
         className="inline-flex h-11 w-11 items-center justify-center rounded-full"
         {...buttonProps}
       >
-        <Avatar name={user?.name} picture={user?.picture} />
+        <Avatar name={user?.name} className="h-9 w-9" />
       </button>
       {open && (
         <div
@@ -203,10 +187,10 @@ function UserMenu({ ssrOnly }: { ssrOnly: boolean }) {
           className="topbar-pop absolute top-full right-0 z-50 mt-1 w-[min(18rem,calc(100vw-1rem))] rounded-md border border-dong/40 bg-then-soft p-1.5 text-cream shadow-[0_12px_30px_rgba(0,0,0,0.45)]"
         >
           <div className="flex items-center gap-3 border-b border-then-line px-2 pt-1.5 pb-3">
-            <Avatar name={user?.name} picture={user?.picture} className="h-10 w-10 shrink-0" />
+            <Avatar name={user?.name} className="h-10 w-10 shrink-0" />
             <div className="min-w-0">
-              <p className="truncate text-[15px] text-cream">{user?.name ?? "Đang tải…"}</p>
-              <p className="truncate text-[13px] text-cream-muted">{user?.email ?? ""}</p>
+              <p className="truncate text-[15px] text-cream">{user?.name}</p>
+              <p className="text-[13px] text-cream-muted">Tài khoản trên máy này</p>
             </div>
           </div>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); openPanel("logout"); }} className="mt-1 flex min-h-11 w-full items-center rounded px-2 text-left text-[15px] transition-colors hover:bg-then-line/60 hover:text-quy focus-visible:bg-then-line/60">
@@ -218,11 +202,11 @@ function UserMenu({ ssrOnly }: { ssrOnly: boolean }) {
             tabIndex={-1}
             onClick={() => {
               close();
-              openPanel("forget-device");
+              openPanel("delete-account");
             }}
             className="flex min-h-11 w-full items-center rounded px-2 text-left text-[15px] text-[#f0a493] transition-colors hover:bg-then-line/60 focus-visible:bg-then-line/60"
           >
-            Xóa dữ liệu trên máy này…
+            Xóa tài khoản…
           </button>
         </div>
       )}
@@ -323,10 +307,10 @@ function MobileMenu() {
           {account.status === "user" ? (
             <>
               <div className="flex items-center gap-3 px-3">
-                <Avatar name={user?.name} picture={user?.picture} className="h-10 w-10 shrink-0" />
+                <Avatar name={user?.name} className="h-10 w-10 shrink-0" />
                 <div className="min-w-0">
-                  <p className="truncate text-[15px] text-cream">{user?.name ?? "Đang tải…"}</p>
-                  <p className="truncate text-[13px] text-cream-muted">{user?.email ?? ""}</p>
+                  <p className="truncate text-[15px] text-cream">{user?.name}</p>
+                  <p className="text-[13px] text-cream-muted">Tài khoản trên máy này</p>
                 </div>
               </div>
               <button
@@ -336,13 +320,13 @@ function MobileMenu() {
               >
                 Đăng xuất
               </button>
-              <button type="button" className={`${row} text-[#f0a493]`} onClick={() => openPanel("forget-device")}>
-                Xóa dữ liệu trên máy này…
+              <button type="button" className={`${row} text-[#f0a493]`} onClick={() => openPanel("delete-account")}>
+                Xóa tài khoản…
               </button>
             </>
           ) : (
             <a href={loginHref(pathname)} className="mx-3 inline-flex min-h-11 items-center rounded-md border border-dong/60 px-4 text-[15px] text-quy hover:border-quy hover:bg-quy/10">
-              Đăng nhập bằng Google
+              Đăng nhập
             </a>
           )}
         </div>

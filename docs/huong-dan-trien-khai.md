@@ -19,11 +19,11 @@ Render không cho đổi vùng của service đã có, phải xóa rồi tạo l
 2. Bấm **New** → **Blueprint**.
 3. Chọn repo `yazfboy/daiviethoaky-v2` (lần đầu phải bấm "Configure account" để cho Render đọc repo này), nhánh `main`.
 4. Render đọc file `render.yaml` và hiện service **dai-viet-hoa-ky** (Web Service, Free, Oregon). Đặt tên Blueprint tùy ý.
-5. Render hỏi giá trị cho các biến đánh dấu `sync: false`. Dán đúng giá trị như trong file `.env` ở máy (biến đăng nhập Google: mục D):
+5. Render hỏi giá trị cho 3 biến (đánh dấu `sync: false`). Dán đúng giá trị như trong file `.env` ở máy:
    - `GEMINI_API_KEYS`
    - `CLOUDFLARE_ACCOUNT_ID`
    - `CLOUDFLARE_API_TOKEN`
-   (`PAINTING_BRIEF_SECRET` và `AUTH_SECRET` Render tự sinh, không cần nhập.)
+   (`PAINTING_BRIEF_SECRET` Render tự sinh, không cần nhập.)
 6. Bấm **Apply**. Render cài gói và build Next.js (vài phút).
 7. Build xong, service ở trạng thái **Live**. URL dạng `https://dai-viet-hoa-ky.onrender.com` (nếu tên đã có người dùng, Render thêm đuôi, vd `dai-viet-hoa-ky-abcd.onrender.com`). **Gửi tôi URL này.**
 8. Kiểm nhanh: mở `<URL>/api/health`, phải thấy `{"ok":true,"app":"dai-viet-hoa-ky","uptimeSec":...}`.
@@ -49,32 +49,15 @@ Repo đang public nên dùng được GitHub Pages miễn phí.
 
 Xem mục "Đánh thức máy chủ" trong `docs/kich-ban-demo.md`.
 
-## D. Đăng nhập Google (Phase 12)
+## D. Tài khoản (Phase 12)
 
-Máy chủ không lưu tài khoản hay lịch sử, nên không cần cơ sở dữ liệu và không cần dịch vụ mail. Chỉ cần một OAuth client của Google. Thiếu `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` hoặc `AUTH_SECRET` trên Render thì không ai đăng nhập được, tức là không trò chuyện được.
+Không phải làm gì thêm: không có biến môi trường mới, không có dịch vụ mới. Tài khoản, mật khẩu (đã băm) và lịch sử nằm trong trình duyệt của người dùng; máy chủ chỉ cấp cookie phiên, ký bằng khóa suy ra từ `PAINTING_BRIEF_SECRET` có sẵn. Đổi khóa đó thì mọi người phải đăng nhập lại, dữ liệu của họ không mất.
 
-### D.1. Tạo OAuth client
+Kiểm sau khi deploy:
 
-1. https://console.cloud.google.com → tạo project "Dai Viet Hoa Ky" → **Google Auth Platform**.
-2. **Branding:** tên app "Đại Việt Họa Ký", email hỗ trợ, trang chủ `https://dai-viet-hoa-ky.onrender.com`, chính sách quyền riêng tư `https://dai-viet-hoa-ky.onrender.com/gioi-thieu#du-lieu`. Chưa tải logo (có logo thì Google bắt xác minh thương hiệu).
-3. **Audience:** External → **Publish app**, trạng thái phải là **In production**. Để ở Testing thì chỉ người trong danh sách thử nghiệm mới đăng nhập được.
-4. **Data access:** chỉ `openid`, `userinfo.email`, `userinfo.profile`.
-5. **Clients → Create client → Web application**:
-   - JavaScript origins: `http://localhost:3001`, `https://dai-viet-hoa-ky.onrender.com`
-   - Redirect URIs: `http://localhost:3001/api/auth/google/callback`, `https://dai-viet-hoa-ky.onrender.com/api/auth/google/callback`
-   - Chép vào `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-6. `APP_URL` phải trùng từng chữ với phần đầu của redirect URI, không có `/` ở cuối. Chạy ở máy với cổng 3000 thì thêm một redirect URI cho cổng 3000 và sửa `APP_URL` theo.
-
-### D.2. Biến trên Render
-
-Service → **Environment**, thêm: `APP_URL` (`https://dai-viet-hoa-ky.onrender.com`), `AUTH_SECRET` (chuỗi ngẫu nhiên từ 32 ký tự; tạo service mới bằng Blueprint thì Render tự sinh), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Tùy chọn: `RATE_LIMIT_LOGIN`, `RATE_LIMIT_ACCOUNT`.
-
-- **Không** đặt `TEST_LOGIN_SECRET` trên Render. Có lỡ đặt thì đường đăng nhập thử vẫn tắt.
-- Đổi `AUTH_SECRET` thì mọi người phải đăng nhập và đồng ý lại. Lịch sử của họ không mất, vì nằm ở máy họ.
-
-### D.3. Kiểm sau khi deploy
-
-1. Đăng nhập bằng một Gmail không nằm trong danh sách thử nghiệm nào: phải qua được, có bước đồng ý 18+.
-2. Chat một lượt, tải lại trang: lượt đó còn. Đăng xuất rồi đăng nhập lại: trang Lịch sử còn cuộc đó, không bị hỏi 18+ lại.
+1. Bấm một nhân vật khi chưa đăng nhập: sang trang Tạo tài khoản. Tạo xong vào thẳng nhân vật đó.
+2. Chat một lượt, tải lại trang: lượt đó còn. Đăng xuất rồi đăng nhập lại: trang Lịch sử còn cuộc đó.
 3. DevTools → Application → Cookies: `dvhk_phien` có HttpOnly, Secure, SameSite=Lax.
 4. Bấm Góp ý, gõ thử, bấm Mở mail để gửi: ứng dụng mail mở ra với nội dung điền sẵn, gửi tới địa chỉ trong `src/lib/contact.ts`.
+
+Tạo tài khoản và đăng nhập cần `https` (hoặc `localhost`), vì trình duyệt chỉ cho băm mật khẩu ở đó. Mở app bằng IP trong mạng nhà (`http://192.168...`) thì không đăng nhập được; muốn thử trên điện thoại thì dùng bản trên Render.

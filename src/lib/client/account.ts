@@ -1,46 +1,132 @@
 import { useSyncExternalStore } from "react";
-import { LOGIN_HINT_COOKIE, loginHref, needsLogin, type PublicUser } from "@/lib/authProtocol";
+import { LOGIN_HINT_COOKIE, loginHref, needsLogin } from "@/lib/authProtocol";
 
-// Trạng thái tài khoản phía trình duyệt (Phase 12).
-// - Cookie dvhk_dn (trình duyệt đọc được) cho biết máy này đang đăng nhập; máy chủ không tin cookie này.
-// - Tên, email, ảnh lấy từ /api/auth/me (đọc cookie phiên), nhớ tạm trong localStorage để thanh trên cùng hiện ngay.
+// Tài khoản trên máy (Phase 12): tên và mật khẩu đã băm nằm trong localStorage của trình duyệt này, không gửi đi đâu.
+// Tài khoản giữ lịch sử của mỗi người riêng ra khi dùng chung máy. Đây không phải két khóa: lịch sử không mã hóa, người
+// rành kỹ thuật ngồi vào máy vẫn mở được (thông báo dữ liệu có nói rõ). Quên mật khẩu thì không lấy lại được.
 
-export type AccountState =
-  | { status: "unknown" }
-  | { status: "guest" }
-  | { status: "user"; user: PublicUser | null };
+const STORE_KEY = "dvhk:tai-khoan:v2";
+const ITERATIONS = 300_000;
+export const NAME_MIN = 2;
+export const NAME_MAX = 30;
+export const PASSWORD_MIN = 6;
 
-const CACHE_KEY = "dvhk:tai-khoan:v1";
+interface LocalAccount {
+  /** Mã ngẫu nhiên 12 ký tự: khóa của lịch sử, gửi lên máy chủ để cấp phiên. */
+  key: string;
+  name: string;
+  salt: string;
+  hash: string;
+  iterations: number;
+  /** Lúc xác nhận đủ 18 tuổi và đồng ý thông báo dữ liệu (mili giây). */
+  agreedAt: number;
+}
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const randomHex = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
+
+/** "  Đào  Sơn " và "đào sơn" là một tên. */
+const cleanName = (name: string) => name.normalize("NFC").replace(/\s+/g, " ").trim();
+const sameName = (a: string, b: string) => cleanName(a).toLocaleLowerCase("vi") === cleanName(b).toLocaleLowerCase("vi");
+
+function readAll(): LocalAccount[] {
+  try {
+    const list = JSON.parse(window.localStorage.getItem(STORE_KEY) ?? "[]") as LocalAccount[];
+    return Array.isArray(list) ? list.filter((a) => typeof a?.key === "string" && typeof a.name === "string" && typeof a.hash === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+const writeAll = (list: LocalAccount[]) => window.localStorage.setItem(STORE_KEY, JSON.stringify(list));
+
+export const accountNames = (): string[] => readAll().map((a) => a.name);
+
+async function hashPassword(password: string, salt: string, iterations: number): Promise<string> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password.normalize("NFC")), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations }, material, 256);
+  return hex(new Uint8Array(bits));
+}
+
+export type AuthResult = "ok" | "name-taken" | "no-account" | "wrong-password" | "storage-blocked" | "insecure" | "rate-limited" | "network";
+
+/** Xin máy chủ một phiên cho tài khoản này. Chỉ gửi mã ngẫu nhiên, không gửi tên hay mật khẩu. */
+async function openSession(key: string): Promise<AuthResult> {
+  try {
+    const res = await fetch("/api/auth/vao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, dongY: true }),
+      cache: "no-store",
+    });
+    return res.ok ? "ok" : res.status === 429 ? "rate-limited" : "network";
+  } catch {
+    return "network";
+  }
+}
+
+/** crypto.subtle chỉ có ở https hoặc localhost. */
+const canHash = () => typeof crypto !== "undefined" && !!crypto.subtle;
+
+/** Tạo tài khoản rồi đăng nhập. Người gọi đã hỏi xác nhận 18+ và thông báo dữ liệu. */
+export async function createAccount(rawName: string, password: string): Promise<AuthResult> {
+  if (!canHash()) return "insecure";
+  const name = cleanName(rawName);
+  if (readAll().some((a) => sameName(a.name, name))) return "name-taken";
+  const salt = randomHex(16);
+  const account: LocalAccount = {
+    key: randomHex(6),
+    name,
+    salt,
+    hash: await hashPassword(password, salt, ITERATIONS),
+    iterations: ITERATIONS,
+    agreedAt: Date.now(),
+  };
+  const session = await openSession(account.key);
+  if (session !== "ok") return session;
+  try {
+    writeAll([...readAll(), account]);
+  } catch {
+    await logout();
+    return "storage-blocked";
+  }
+  return "ok";
+}
+
+export async function signIn(rawName: string, password: string): Promise<AuthResult> {
+  if (!canHash()) return "insecure";
+  const account = readAll().find((a) => sameName(a.name, rawName));
+  if (!account) return "no-account";
+  if ((await hashPassword(password, account.salt, account.iterations)) !== account.hash) return "wrong-password";
+  return openSession(account.key);
+}
+
+/** Bỏ tài khoản khỏi máy này (lịch sử xóa riêng, xem historyStore). */
+export function removeAccount(key: string): void {
+  writeAll(readAll().filter((a) => a.key !== key));
+}
+
+/** false: chưa đăng xuất được vì máy chủ không trả lời; cookie phiên là HttpOnly, chỉ máy chủ xóa được. */
+export async function logout(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/auth/dang-xuat", { method: "POST", cache: "no-store" });
+    if (!res.ok) return false;
+  } catch {
+    return false;
+  }
+  set({ status: "guest" });
+  return true;
+}
+
+// ---- Trạng thái cho giao diện ----
+
+export type AccountState = { status: "unknown" } | { status: "guest" } | { status: "user"; user: { name: string } };
 const SERVER: AccountState = { status: "unknown" };
 
-/** Mã ngắn của tài khoản đang đăng nhập ở máy này (từ cookie dvhk_dn); chưa đăng nhập thì null. */
+/** Mã tài khoản đang đăng nhập ở máy này (từ cookie dvhk_dn); chưa đăng nhập thì null. */
 export function accountKey(): string | null {
   if (typeof document === "undefined") return null;
   return new RegExp(`(?:^|;\\s*)${LOGIN_HINT_COOKIE}=([0-9a-f]{12})(?:;|$)`).exec(document.cookie)?.[1] ?? null;
-}
-
-export function hasLoginHint(): boolean {
-  return accountKey() !== null;
-}
-
-function readCache(): PublicUser | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const u = JSON.parse(raw) as PublicUser;
-    return typeof u?.name === "string" && typeof u?.email === "string" ? u : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(u: PublicUser | null): void {
-  try {
-    if (u) localStorage.setItem(CACHE_KEY, JSON.stringify(u));
-    else localStorage.removeItem(CACHE_KEY);
-  } catch {
-    // bỏ qua
-  }
 }
 
 let state: AccountState = SERVER;
@@ -49,56 +135,36 @@ const listeners = new Set<() => void>();
 
 function set(next: AccountState): void {
   state = next;
-  if (typeof document !== "undefined") document.documentElement.dataset.auth = next.status === "user" ? "1" : "0";
+  document.documentElement.dataset.auth = next.status === "user" ? "1" : "0";
   for (const fn of listeners) fn();
 }
 
-/** Hỏi lại máy chủ tài khoản đang đăng nhập. */
-export async function refreshAccount(): Promise<void> {
-  if (!hasLoginHint()) {
-    writeCache(null);
-    set({ status: "guest" });
+function refresh(): void {
+  const key = accountKey();
+  const account = key ? readAll().find((a) => a.key === key) : undefined;
+  if (account) {
+    if (state.status !== "user" || state.user.name !== account.name) set({ status: "user", user: { name: account.name } });
     return;
   }
-  try {
-    const res = await fetch("/api/auth/me", { cache: "no-store" });
-    if (res.status === 401) {
-      writeCache(null);
-      set({ status: "guest" });
-      return;
-    }
-    if (!res.ok) return; // máy chủ lỗi: giữ thông tin đã nhớ
-    const data = (await res.json()) as { user?: PublicUser };
-    if (data.user) {
-      writeCache(data.user);
-      set({ status: "user", user: data.user });
-    }
-  } catch {
-    // mất mạng: giữ nguyên
+  set({ status: "guest" });
+  // Còn phiên mà tài khoản không còn trong trình duyệt (vd người dùng xóa dữ liệu trang): bỏ phiên, mời đăng nhập lại.
+  if (key) {
+    void logout().then((ok) => {
+      if (ok && needsLogin(window.location.pathname)) window.location.assign(loginHref(window.location.pathname));
+    });
   }
-}
-
-function start(): void {
-  if (started || typeof window === "undefined") return;
-  started = true;
-  if (hasLoginHint()) {
-    set({ status: "user", user: readCache() });
-    void refreshAccount();
-  } else {
-    writeCache(null);
-    set({ status: "guest" });
-  }
-  // Đăng nhập / đăng xuất ở thẻ khác: cập nhật khi quay lại thẻ này.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    const hinted = hasLoginHint();
-    if (hinted !== (state.status === "user")) void refreshAccount();
-  });
 }
 
 function subscribe(fn: () => void): () => void {
   listeners.add(fn);
-  start();
+  if (!started) {
+    started = true;
+    refresh();
+    // Đăng nhập, đăng xuất ở thẻ khác: cập nhật khi quay lại thẻ này.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refresh();
+    });
+  }
   return () => listeners.delete(fn);
 }
 
@@ -112,21 +178,5 @@ export function useAccount(): AccountState {
 
 /** Đường dẫn thực sự sẽ mở: trang cần đăng nhập mà máy chưa đăng nhập thì sang trang đăng nhập. */
 export function gatedHref(href: string): string {
-  return needsLogin(href) && !hasLoginHint() ? loginHref(href) : href;
-}
-
-/**
- * Đăng xuất. `forget`: quên luôn việc đã đồng ý trên máy này (nút "Xóa dữ liệu trên máy này").
- * false: chưa đăng xuất được vì máy chủ không trả lời; cookie phiên là HttpOnly, chỉ máy chủ xóa được.
- */
-export async function logout(forget = false): Promise<boolean> {
-  try {
-    const res = await fetch(`/api/auth/dang-xuat${forget ? "?quen=1" : ""}`, { method: "POST", cache: "no-store" });
-    if (!res.ok) return false;
-  } catch {
-    return false;
-  }
-  writeCache(null);
-  set({ status: "guest" });
-  return true;
+  return needsLogin(href) && !accountKey() ? loginHref(href) : href;
 }

@@ -14,12 +14,11 @@
     "typecheck": "tsc --noEmit",
     "eval": "vitest run --config vitest.eval.config.mts",
     "eval:director": "vitest run --config vitest.director.config.mts",
-    "do:chu-dau": "node --env-file-if-exists=.env scripts/do-chu-dau.mjs",
+    "do:chu-dau": "node scripts/do-chu-dau.mjs",
     "build:render": "next build"
   },
   "dependencies": {
     "@google/genai": "3.6.1",
-    "arctic": "3.7.0",
     "motion": "15.0.1",
     "next": "16.4.6",
     "react": "19.3.1",

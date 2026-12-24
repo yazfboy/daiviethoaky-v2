@@ -1,9 +1,9 @@
 import "server-only";
 
-import { LOGIN_HINT_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SEC, type PublicUser } from "@/lib/authProtocol";
-import { accountKey, authSecret, cookieFrom, decodeSession, encodeSession, newSessionId, type SessionClaims } from "@/lib/server/sessionToken";
+import { LOGIN_HINT_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SEC } from "@/lib/authProtocol";
+import { authSecret, cookieFrom, decodeSession, encodeSession, newSessionId, type SessionClaims } from "@/lib/server/sessionToken";
 
-// Phiên đăng nhập phía máy chủ (Phase 12). Máy chủ không lưu tài khoản hay lịch sử: phiên là một cookie đã ký.
+// Phiên đăng nhập phía máy chủ (Phase 12). Tài khoản và lịch sử nằm ở trình duyệt, máy chủ chỉ cấp một cookie đã ký.
 // Đăng xuất xóa cookie ở trình duyệt và ghi mã phiên vào danh sách đã hủy trong bộ nhớ, để bản sao cookie cũ không dùng
 // tiếp được. Danh sách này mất khi máy chủ khởi động lại; lúc đó bản sao cookie (nếu có ai giữ) còn hiệu lực tới khi hết hạn.
 
@@ -23,16 +23,13 @@ export function clearSessionCookies(secure: boolean): string[] {
   return [`${SESSION_COOKIE}=; ${cookieAttrs(secure, 0, true)}`, `${LOGIN_HINT_COOKIE}=; ${cookieAttrs(secure, 0, false)}`];
 }
 
-/** Bắt đầu phiên đăng nhập: trả các header Set-Cookie. */
-export function startSession(uid: string, user: PublicUser, req: Request): string[] {
-  const secret = authSecret();
-  if (!secret) throw new Error("Thiếu AUTH_SECRET");
+/** Bắt đầu phiên cho một tài khoản trên máy người dùng: trả các header Set-Cookie. */
+export function startSession(key: string, req: Request): string[] {
   const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC;
-  const token = encodeSession({ sid: newSessionId(), uid, exp, ...user }, secret);
   const secure = isSecure(req);
   return [
-    `${SESSION_COOKIE}=${token}; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, true)}`,
-    `${LOGIN_HINT_COOKIE}=${accountKey(uid)}; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, false)}`,
+    `${SESSION_COOKIE}=${encodeSession({ sid: newSessionId(), key, exp }, authSecret())}; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, true)}`,
+    `${LOGIN_HINT_COOKIE}=${key}; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, false)}`,
   ];
 }
 
@@ -49,6 +46,24 @@ export function revokeSession(sid: string): void {
 export function sessionUser(req: Request): SessionClaims | null {
   const c = decodeSession(cookieFrom(req.headers.get("cookie"), SESSION_COOKIE), authSecret());
   return c && !revoked.has(c.sid) ? c : null;
+}
+
+/**
+ * Chặn gọi chéo trang (CSRF) cho các POST đổi trạng thái: có header Origin thì phải trùng Host mà trình duyệt gửi (trang
+ * khác nguồn không đặt được Host). Cookie SameSite=Lax đã chặn phần lớn; đây là lớp thứ hai.
+ */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === (req.headers.get("host") ?? new URL(req.url).host);
+  } catch {
+    return false;
+  }
+}
+
+export function forbiddenOrigin(): Response {
+  return Response.json({ error: { code: "BAD_ORIGIN" } }, { status: 403, headers: NO_STORE });
 }
 
 /** 401, đồng thời xóa cookie hỏng hay đã hủy để trang đăng nhập không tưởng máy này vẫn đang đăng nhập. */

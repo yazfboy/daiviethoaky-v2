@@ -6,8 +6,8 @@
 //       để so với bản mới trong cùng một lần đo (AC9 Phase 8), cả hai chạy đủ luồng trình duyệt.
 //       DO_CHU_DAU_LAN (số lần mỗi câu, mặc định 10)
 //       DO_CHU_DAU_CHE_DO = anh (mặc định, AC3 Phase 3) | tranh (AC4 Phase 5). Chế độ video (Phase 4) đã gỡ ở Phase 8.
-//       TEST_LOGIN_SECRET (Phase 12, đọc từ .env): API phải đăng nhập, script lấy phiên qua POST /api/auth/thu (route này
-//       chỉ chạy ở máy, bản trên Render luôn trả 404). Cookie gửi kèm gồm cả dvhk_18=1 để đo được bản cũ (trước Phase 12).
+//       Phase 12: API phải có phiên, script tự xin qua POST /api/auth/vao với một mã tài khoản ngẫu nhiên. Cookie gửi kèm gồm
+//       cả dvhk_18=1 để đo được bản cũ (trước Phase 12).
 //
 // Cách đo (cùng câu hỏi, cùng điều kiện):
 // - Mỗi vòng, mỗi câu hỏi được gửi 2 lần liền nhau: một lần chỉ gọi /api/chat (TẮT, giống Phase 2),
@@ -48,14 +48,12 @@ const QUESTIONS = PAINTING
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Phase 12: lấy cookie phiên đăng nhập dành cho đo kiểm từ một server (bản cũ không có route này thì bỏ qua). */
+/** Phase 12: xin phiên của một server (bản cũ không có route này thì bỏ qua). */
 async function testLogin(baseUrl) {
-  const secret = process.env.TEST_LOGIN_SECRET?.trim();
-  if (!secret) return "";
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
   try {
-    const res = await fetch(`${baseUrl}/api/auth/thu`, { method: "POST", headers: { "x-test-login": secret, "Content-Type": "application/json" }, body: "{}" });
-    if (!res.ok) return "";
-    return (await res.json()).cookie ?? "";
+    const res = await fetch(`${baseUrl}/api/auth/vao`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, dongY: true }) });
+    return res.ok ? res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") : "";
   } catch {
     return "";
   }
@@ -63,7 +61,7 @@ async function testLogin(baseUrl) {
 const COOKIES = new Map();
 for (const url of new Set([BASE, BASE_OFF].filter(Boolean))) COOKIES.set(url, ["dvhk_18=1", await testLogin(url)].filter(Boolean).join("; "));
 if (!COOKIES.get(BASE).includes("dvhk_phien=")) {
-  console.warn("Chưa lấy được phiên đo kiểm từ BASE_URL (thiếu TEST_LOGIN_SECRET trong .env?): bản Phase 12 sẽ trả 401.");
+  console.warn("Chưa lấy được phiên từ BASE_URL: bản Phase 12 sẽ trả 401.");
 }
 const cookieFor = (baseUrl) => COOKIES.get(baseUrl) ?? "dvhk_18=1";
 

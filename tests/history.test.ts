@@ -96,7 +96,7 @@ describe("lịch sử trong trình duyệt", () => {
     h.saveConversation(c.id, "quang-trung", [u("1"), m("2"), u("3"), m("4")]);
     expect(h.listHistory()).toEqual([]);
     h.saveConversation(h.startConversation("ngo-quyen").id, "ngo-quyen", [u("1"), m("2")]);
-    h.clearAccountHistory();
+    h.clearAccountHistory(A);
     expect(h.listHistory()).toEqual([]);
     signIn(B);
     expect(h.listHistory()).toHaveLength(1);

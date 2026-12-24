@@ -33,7 +33,7 @@ export function useStorageFull(): boolean {
   );
 }
 
-const prefix = () => `${PREFIX}${accountKey()}:`;
+const prefix = (account = accountKey()) => `${PREFIX}${account}:`;
 const keyOf = (id: string) => prefix() + id;
 
 function read(key: string): Conversation | null {
@@ -77,8 +77,8 @@ function remove(key: string): void {
   }
 }
 
-function keys(): string[] {
-  const mine = prefix();
+function keys(account = accountKey()): string[] {
+  const mine = prefix(account);
   const found = new Set(memory.keys());
   try {
     for (let i = 0; i < window.localStorage.length; i++) found.add(window.localStorage.key(i) ?? "");
@@ -160,9 +160,9 @@ export function deleteConversation(id: string): void {
   for (const fn of goneListeners) fn(id);
 }
 
-/** Xóa mọi lịch sử của tài khoản đang đăng nhập trên máy này. */
-export function clearAccountHistory(): void {
-  for (const k of keys()) remove(k);
+/** Xóa mọi lịch sử của một tài khoản trên máy này. */
+export function clearAccountHistory(account: string): void {
+  for (const k of keys(account)) remove(k);
   setFull(false);
 }
 

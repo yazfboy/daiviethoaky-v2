@@ -17,7 +17,7 @@ export function readCookie(req: Request, name: string): string | undefined {
 /** Kiểm phiên cho API AI: trả mã tài khoản, hoặc phản hồi 401 để route trả về ngay. */
 export function requireAiUser(req: Request): { uid: string } | Response {
   const c = sessionUser(req);
-  return c ? { uid: c.uid } : authRequired(req);
+  return c ? { uid: c.key } : authRequired(req);
 }
 
 /**

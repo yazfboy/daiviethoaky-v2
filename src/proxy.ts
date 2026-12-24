@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LOGIN_HINT_COOKIE, loginHref, SESSION_COOKIE } from "@/lib/authProtocol";
-import { accountKey, authSecret, decodeSession } from "@/lib/server/sessionToken";
+import { authSecret, decodeSession } from "@/lib/server/sessionToken";
 
 // Phase 12: trang trò chuyện và Lịch sử cần đăng nhập. Chưa có phiên hợp lệ thì chuyển
 // sang /dang-nhap?tiep=<trang định tới>, kể cả link ?vao=/tro-chuyen/<id> từ cổng github.io.
@@ -11,10 +11,9 @@ export function proxy(req: NextRequest) {
   if (claims) {
     const res = NextResponse.next();
     // Cookie báo hiệu bị mất hoặc lệch tài khoản (vd người dùng xóa một phần cookie): đặt lại cho khớp phiên.
-    const key = accountKey(claims.uid);
-    if (req.cookies.get(LOGIN_HINT_COOKIE)?.value !== key) {
+    if (req.cookies.get(LOGIN_HINT_COOKIE)?.value !== claims.key) {
       const secure = !!process.env.RENDER || req.nextUrl.protocol === "https:";
-      res.cookies.set(LOGIN_HINT_COOKIE, key, { path: "/", sameSite: "lax", secure, expires: new Date(claims.exp * 1000) });
+      res.cookies.set(LOGIN_HINT_COOKIE, claims.key, { path: "/", sameSite: "lax", secure, expires: new Date(claims.exp * 1000) });
     }
     return res;
   }
