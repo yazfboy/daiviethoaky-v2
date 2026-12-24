@@ -124,8 +124,8 @@ export function BanDo({ shown }: BanDoProps) {
   const markRefs = useRef(new Map<string, HTMLButtonElement>());
   /** Thẻ đang mở được mở bằng bàn phím (Enter, Space) hay bằng chuột, chạm. */
   const moBangPhimRef = useRef(false);
-  /** Đang trả focus về điểm sau khi đóng thẻ mở bằng chuột: không tính là người dùng đưa bàn phím vào bản đồ. */
-  const traFocusRef = useRef(false);
+  /** Focus đang nằm trên điểm do vừa đóng thẻ mở bằng chuột: đưa chuột ra ngoài thì bỏ focus ấy, bấm phím thì giữ. */
+  const choChuotRef = useRef(false);
   const liveRef = useRef<Cam | null>(null);
   const rafRef = useRef(0);
   const touchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -273,16 +273,34 @@ export function BanDo({ shown }: BanDoProps) {
   );
 
   // Thẻ điểm: đóng bằng Esc hoặc bấm ra ngoài.
-  const closeCard = useCallback((refocus: boolean) => {
+  // Đóng bằng phím thì trả focus về điểm; focus còn ở đó thì bản đồ tạm ngưng, không đổi thời kỳ làm mất chỗ đang đứng.
+  const closeCard = useCallback((refocus: boolean, bangPhim = false) => {
     setOpenId((id) => {
       if (id && refocus)
         requestAnimationFrame(() => {
-          traFocusRef.current = !moBangPhimRef.current;
           markRefs.current.get(id)?.focus();
-          traFocusRef.current = false;
+          choChuotRef.current = !moBangPhimRef.current && !bangPhim;
         });
       return null;
     });
+  }, []);
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!choChuotRef.current || e.pointerType !== "mouse" || !(e.movementX || e.movementY)) return;
+      const area = areaRef.current;
+      if (!area || area.contains(e.target as Node)) return;
+      choChuotRef.current = false;
+      if (area.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    };
+    const onKey = () => {
+      choChuotRef.current = false;
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("keydown", onKey, true);
+    };
   }, []);
   useEffect(() => {
     if (!openId) return;
@@ -383,7 +401,7 @@ export function BanDo({ shown }: BanDoProps) {
         onPointerLeave={(e) => e.pointerType === "mouse" && setHoverMap(false)}
         onPointerDown={onAreaPointerDown}
         onFocus={(e) => {
-          if (!traFocusRef.current && (e.target as Element).matches(":focus-visible")) setFocusMap(true);
+          if ((e.target as Element).matches(":focus-visible")) setFocusMap(true);
         }}
         onBlur={(e) => {
           if (!areaRef.current?.contains(e.relatedTarget as Node | null)) setFocusMap(false);
@@ -473,7 +491,7 @@ export function BanDo({ shown }: BanDoProps) {
               className="ban-do-dong"
               aria-label="Đóng thẻ"
               title="Đóng (Esc)"
-              onClick={() => closeCard(true)}
+              onClick={(e) => closeCard(true, e.detail === 0)}
             >
               <svg viewBox="0 0 20 20" aria-hidden focusable="false" className="h-4 w-4">
                 <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
