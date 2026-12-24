@@ -87,7 +87,7 @@ export function AccountForm({ next, character }: { next: string; character: stri
         {target}
       </h1>
       <p className="mt-3 text-[15.5px] leading-relaxed text-ink-soft">
-        Tài khoản và lịch sử trò chuyện nằm ngay trong trình duyệt này, không gửi lên máy chủ. Sang máy khác thì tạo tài khoản mới.
+        Tài khoản và lịch sử trò chuyện nằm ngay trong trình duyệt này, máy chủ không lưu. Sang máy khác thì tạo tài khoản mới.
       </p>
 
       <form onSubmit={(e) => void submit(e)} noValidate className="mt-6 space-y-4">
