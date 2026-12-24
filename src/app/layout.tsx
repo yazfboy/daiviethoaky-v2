@@ -5,6 +5,7 @@ import { PageTransitionProvider } from "@/components/motion/PageTransition";
 import { TopBar } from "@/components/topbar/TopBar";
 import { AUTH_SCRIPT } from "@/lib/authProtocol";
 import { TEXT_SIZE_SCRIPT } from "@/lib/textSize";
+import { BANDO_SCRIPT } from "@/lib/banDo/phien";
 import "./globals.css";
 
 // Font được next/font tải về lúc build và phục vụ từ chính server (không gọi Google Fonts lúc chạy).
@@ -30,13 +31,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // data-intro, data-auth, data-co-chu do script bên dưới đặt trước khi React chạy, nên bỏ qua cảnh báo lệch thuộc tính khi hydrate.
+    // data-intro, data-auth, data-co-chu, data-bando do script bên dưới đặt trước khi React chạy, nên bỏ qua cảnh báo lệch thuộc tính khi hydrate.
     <html lang="vi" className={body.variable} suppressHydrationWarning>
       <head>
         <link rel="preload" href="/fonts/hina-mincho-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/hina-mincho-vietnamese.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: AUTH_SCRIPT + TEXT_SIZE_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: BANDO_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
         <Intro />

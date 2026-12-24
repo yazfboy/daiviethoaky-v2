@@ -171,15 +171,19 @@ describe("góp ý qua ứng dụng mail", () => {
     expect(mail.needsPaste).toBe(false);
   });
 
-  it("báo sai sử có nhân vật, câu hỏi, lời đáp, thời điểm; dài quá thì chuyển sang chép và dán", () => {
+  it("báo sai sử có nhân vật, câu hỏi, lời đáp, thời điểm; lời đáp dài thì trích phần đầu; chỉ phải dán khi chính lời góp ý quá dài", () => {
     const about = { characterId: "quang-trung", question: "Năm nào?", reply: "Năm 1790" };
     const short = feedbackMail("Sai năm", about, new Date(2026, 11, 24, 10, 4));
     expect(params(short.href).get("subject")).toBe("[Báo sai sử] Quang Trung");
     for (const part of ["Sai năm", "Quang Trung", "Năm nào?", "Năm 1790", "2026"]) expect(params(short.href).get("body")).toContain(part);
-    const long = feedbackMail("Sai năm", { ...about, reply: "ớ".repeat(3000) });
-    expect(long.needsPaste).toBe(true);
-    expect(long.href.length).toBeLessThan(1900);
+    const long = feedbackMail("Sai năm", { ...about, reply: `Trẫm ${"ớ".repeat(3000)}` });
+    expect(long.needsPaste).toBe(false);
+    expect(long.href.length).toBeLessThanOrEqual(1900);
+    expect(params(long.href).get("body")).toMatch(/Sai năm[\s\S]*Năm nào\?[\s\S]*Trẫm ớ{40,}… \(đã rút gọn\)$/);
     expect(long.body).toContain("ớ".repeat(3000));
+    const essay = feedbackMail("ớ".repeat(1000), about);
+    expect(essay.needsPaste).toBe(true);
+    expect(essay.href.length).toBeLessThan(1900);
   });
 });
 

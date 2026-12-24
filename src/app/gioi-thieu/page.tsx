@@ -106,6 +106,13 @@ export default function AboutPage() {
                 tinh.
               </li>
               <li>
+                Bản đồ 4.000 năm ở trang chủ: hình đất nước và sông từ{" "}
+                <a className={LINK} href="https://www.naturalearthdata.com" target="_blank" rel="noopener noreferrer">
+                  Natural Earth
+                </a>{" "}
+                (công vực), núi vẽ từ dữ liệu độ cao AWS Terrain Tiles.
+              </li>
+              <li>
                 Ảnh tư liệu:{" "}
                 <a className={LINK} href="https://commons.wikimedia.org" target="_blank" rel="noopener noreferrer">
                   Wikimedia Commons

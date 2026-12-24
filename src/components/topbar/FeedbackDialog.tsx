@@ -31,7 +31,12 @@ export function FeedbackDialog() {
     // Nội dung dài: chép sẵn để người dùng dán vào thư vừa mở. Chép xong mới mở, vì mở mail làm trang mất focus.
     setCopied(mail.needsPaste ? await copy(mail.body) : null);
     setOpened(mail);
-    window.location.href = mail.href;
+    // Bấm qua một thẻ link thay vì đổi địa chỉ trang, để trình duyệt không coi là đang rời trang.
+    const a = document.createElement("a");
+    a.href = mail.href;
+    document.body.append(a);
+    a.click();
+    a.remove();
   };
 
   if (opened) {
@@ -46,7 +51,7 @@ export function FeedbackDialog() {
                 : "Thư đã điền sẵn, bạn chỉ cần bấm gửi. Cảm ơn bạn đã góp ý."}
           </p>
           <p>
-            Không thấy ứng dụng mail mở ra? Chép nội dung rồi gửi tới <span className="break-all text-ink">{AUTHOR.email}</span>.
+            Không thấy ứng dụng mail mở ra? Chép nội dung rồi gửi tới <span className="whitespace-nowrap text-ink">{AUTHOR.email}</span>.
           </p>
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
