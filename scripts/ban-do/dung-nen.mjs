@@ -9,16 +9,14 @@
 // Dữ liệu tải về lưu ở .cache/ban-do/ (không đưa vào repo); chạy lại dùng bản đã lưu nên cho ra đúng file cũ.
 // Kết quả:
 //   src/lib/banDo/nen.json      nền đã chiếu phẳng, đơn vị km quanh tâm [106° Đ, 16° B]
-//   public/ban-do/van-giay.webp vân giấy 256×256 lặp được, tự tạo từ nhiễu có seed cố định
 //
 // Cách làm:
 //   1. Đất liền Việt Nam, đất nước bạn, đảo Hoàng Sa, Trường Sa tách từ lớp quan điểm Việt Nam; đường biên giới trên bộ
 //      là các đoạn bờ của hình Việt Nam trùng đỉnh với hình nước bạn. Bãi Scarborough, đảo Đông Sa bị loại.
-//   2. Quầng nước ven bờ và vệt giấy sẫm mép đất: tô đất lên lưới ô 2 km, tính khoảng cách tới bờ, vạch đường viền.
-//   3. Núi: lấy mẫu độ cao trên cùng lưới, rải đỉnh núi (cao trước, thấp sau, giữ khoảng cách theo cỡ), hai mức chi tiết:
+//   2. Nét bờ biển tách riêng khỏi biên giới trên bộ, để web vẽ ánh nước ven bờ.
+//   3. Núi: lấy mẫu độ cao trên lưới ô 2 km, rải đỉnh núi (cao trước, thấp sau, giữ khoảng cách theo cỡ), hai mức chi tiết:
 //      "xa" cho khung cả nước, "gần" cho khung miền Bắc và Bắc Trung Bộ. Hình nét núi sinh từ seed cố định.
 
-import { contours } from "d3-contour";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -27,7 +25,6 @@ import sharp from "sharp";
 const ROOT = path.resolve(import.meta.dirname, "..", "..");
 const CACHE = path.join(ROOT, ".cache", "ban-do");
 const OUT = path.join(ROOT, "src", "lib", "banDo", "nen.json");
-const OUT_TEX = path.join(ROOT, "public", "ban-do", "van-giay.webp");
 const NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson";
 const TERRAIN = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
 
@@ -217,69 +214,6 @@ function fillRings(grid, rings, value) {
   }
 }
 
-/** Khoảng cách (ô) từ mỗi ô tới ô có giá trị 1 gần nhất, biến đổi chamfer 3–4 hai lượt. */
-function distance(mask) {
-  const INF = 1e9;
-  const d = new Float32Array(NX * NY);
-  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? 0 : INF;
-  const at = (i, j) => (i < 0 || j < 0 || i >= NX || j >= NY ? INF : d[j * NX + i]);
-  for (let j = 0; j < NY; j++)
-    for (let i = 0; i < NX; i++) {
-      const k = j * NX + i;
-      if (!d[k]) continue;
-      d[k] = Math.min(d[k], at(i - 1, j) + 3, at(i, j - 1) + 3, at(i - 1, j - 1) + 4, at(i + 1, j - 1) + 4);
-    }
-  for (let j = NY - 1; j >= 0; j--)
-    for (let i = NX - 1; i >= 0; i--) {
-      const k = j * NX + i;
-      if (!d[k]) continue;
-      d[k] = Math.min(d[k], at(i + 1, j) + 3, at(i, j + 1) + 3, at(i + 1, j + 1) + 4, at(i - 1, j + 1) + 4);
-    }
-  for (let i = 0; i < d.length; i++) d[i] = (d[i] / 3) * CELL;
-  return d;
-}
-
-function blur(src, radius) {
-  let a = Float32Array.from(src);
-  for (let pass = 0; pass < 2; pass++) {
-    const b = new Float32Array(a.length);
-    for (let j = 0; j < NY; j++) {
-      let acc = 0;
-      for (let i = -radius; i <= radius; i++) acc += a[j * NX + Math.min(NX - 1, Math.max(0, i))];
-      for (let i = 0; i < NX; i++) {
-        b[j * NX + i] = acc / (2 * radius + 1);
-        acc += a[j * NX + Math.min(NX - 1, i + radius + 1)] - a[j * NX + Math.max(0, i - radius)];
-      }
-    }
-    const c = new Float32Array(a.length);
-    for (let i = 0; i < NX; i++) {
-      let acc = 0;
-      for (let j = -radius; j <= radius; j++) acc += b[Math.min(NY - 1, Math.max(0, j)) * NX + i];
-      for (let j = 0; j < NY; j++) {
-        c[j * NX + i] = acc / (2 * radius + 1);
-        acc += b[Math.min(NY - 1, j + radius + 1) * NX + i] - b[Math.max(0, j - radius) * NX + i];
-      }
-    }
-    a = c;
-  }
-  return a;
-}
-
-/** Vạch vùng values ≥ t thành path; tọa độ lưới đổi sang km. */
-function contourPath(values, t, tol, minArea) {
-  const [mp] = contours().size([NX, NY]).thresholds([t])(Array.from(values));
-  const rings = [];
-  for (const poly of mp.coordinates)
-    for (const r of poly) {
-      const ring = simplifyRing(
-        r.map(([x, y]) => [GX0 + (x - 0.5) * CELL, GY0 + (y - 0.5) * CELL]),
-        tol,
-      );
-      if (ring.length >= 4 && areaOf(ring) >= minArea) rings.push(ring);
-    }
-  return pathOf(rings, true);
-}
-
 // ---------------------------------------------------------------- độ cao
 
 function tileXY(lon, lat, z) {
@@ -437,49 +371,6 @@ function glyph(seed) {
   };
 }
 
-// ---------------------------------------------------------------- vân giấy
-
-async function paperTexture() {
-  const S = 256;
-  const rnd = rand(1858);
-  const octaves = [8, 16, 32, 64];
-  const layers = octaves.map((n) => {
-    const g = new Float32Array(n * n);
-    for (let i = 0; i < g.length; i++) g[i] = rnd();
-    return { n, g };
-  });
-  const smooth = (t) => t * t * (3 - 2 * t);
-  const px = Buffer.alloc(S * S);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      let v = 0;
-      let amp = 0.5;
-      let sum = 0;
-      for (const { n, g } of layers) {
-        const fx = (x / S) * n;
-        const fy = (y / S) * n;
-        const x0 = Math.floor(fx) % n;
-        const y0 = Math.floor(fy) % n;
-        const x1 = (x0 + 1) % n;
-        const y1 = (y0 + 1) % n;
-        const tx = smooth(fx % 1);
-        const ty = smooth(fy % 1);
-        const a = g[y0 * n + x0] + (g[y0 * n + x1] - g[y0 * n + x0]) * tx;
-        const b = g[y1 * n + x0] + (g[y1 * n + x1] - g[y1 * n + x0]) * tx;
-        v += (a + (b - a) * ty) * amp;
-        sum += amp;
-        amp *= 0.55;
-      }
-      // xơ giấy: vệt ngang mảnh
-      const fiber = rnd() < 0.012 ? 0.18 : 0;
-      px[y * S + x] = Math.max(0, Math.min(255, Math.round(255 * (v / sum - fiber))));
-    }
-  mkdirSync(path.dirname(OUT_TEX), { recursive: true });
-  await sharp(px, { raw: { width: S, height: S, channels: 1 } })
-    .webp({ quality: 70 })
-    .toFile(OUT_TEX);
-}
-
 // ---------------------------------------------------------------- dựng
 
 async function main() {
@@ -618,14 +509,6 @@ async function main() {
   const vnMask = new Uint8Array(NX * NY);
   fillRings(vnMask, vnProj, 1);
 
-  const seaDist = blur(distance(land), 2);
-  const sea = new Uint8Array(land.length);
-  for (let i = 0; i < land.length; i++) sea[i] = land[i] ? 0 : 1;
-  const landDist = blur(distance(sea), 1);
-  const neg = seaDist.map((v) => -v);
-  const halo = [6, 16, 34].map((d, k) => contourPath(neg, -d, 3 + k * 1.5, 60 + k * 80));
-  const shore = [3, 10].map((d, k) => contourPath(landDist, d, 3 + k * 1.5, 40));
-
   const elev = await elevationGrid(land);
   const peaksFar = scatterPeaks(elev, land, {
     box: [97.0, 7.8, 114.0, 25.6],
@@ -637,11 +520,11 @@ async function main() {
     vnMask,
   });
   const peaksNear = scatterPeaks(elev, land, {
-    box: [102.0, 15.8, 108.4, 23.5],
+    box: [97.0, 13.5, 114.0, 26.0],
     minElev: 380,
     foreignMinElev: 850,
-    size: (e) => Math.max(20, Math.min(42, 14 + e / 60)),
-    gap: (w) => w * 0.62,
+    size: (e) => Math.max(22, Math.min(48, 16 + e / 55)),
+    gap: (w) => w * 0.74,
     seed: 938,
     vnMask,
   });
@@ -658,8 +541,6 @@ async function main() {
     hoangSa: dots(islands.hs),
     truongSa: dots(islands.ts),
     song: riversByW,
-    quangNuoc: halo,
-    mepDat: shore,
     nuiXa: peaksFar,
     nuiGan: peaksNear,
     nui: Array.from({ length: GLYPHS }, (_, k) => glyph(1000 + k * 77)),
@@ -667,7 +548,6 @@ async function main() {
   mkdirSync(path.dirname(OUT), { recursive: true });
   const json = JSON.stringify(out);
   writeFileSync(OUT, json + "\n");
-  await paperTexture();
   const { gzipSync } = await import("node:zlib");
   console.log(
     `nen.json ${(json.length / 1024).toFixed(1)} KB (gzip ${(gzipSync(json).length / 1024).toFixed(1)} KB), sha1 ${createHash("sha1").update(json).digest("hex").slice(0, 10)}`,

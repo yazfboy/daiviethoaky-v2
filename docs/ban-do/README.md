@@ -1,6 +1,6 @@
 # Bản đồ 4.000 năm (trang chủ)
 
-Trạng thái: **Đã duyệt ngày 19/12/2026** (chủ dự án, mốc 1 của Phase 11). Cùng lần duyệt: nền dùng Natural Earth và dữ liệu độ cao AWS Terrain Tiles; phong cách thủy mặc theo ảnh mẫu chủ dự án gửi (chỉ học cách vẽ, không đồ lại).
+Trạng thái: **Đã duyệt ngày 19/12/2026** (chủ dự án, mốc 1 của Phase 11). Cùng lần duyệt: nền dùng Natural Earth và dữ liệu độ cao AWS Terrain Tiles; núi vẽ nét bút lông theo ảnh mẫu chủ dự án gửi (chỉ học cách vẽ, không đồ lại). Ngày 24/12/2026 chủ dự án đổi cách bày: bản đồ là chính nền của trang chủ, tông sơn then nét vàng, không còn tấm giấy có khung.
 
 Phase 11 đặt lên cột trái trang chủ một bản đồ Việt Nam đi qua các thời kỳ, từ Văn Lang – Âu Lạc tới nhà Nguyễn trước năm 1858, khép lại bằng khung "Việt Nam ngày nay". File này ghi cách làm; dữ liệu từng thời kỳ ở `thoi-ky.md`.
 
@@ -16,38 +16,37 @@ Nền là hình nước Việt Nam ngày nay, cố định, không đổi theo t
 | Quần đảo Hoàng Sa, quần đảo Trường Sa | hình đảo của Việt Nam trong lớp `admin_0_countries_vnm` (7 hình ở Hoàng Sa, 12 hình ở Trường Sa) và lớp `minor_islands` trong khung hai quần đảo; vẽ thành chấm theo tọa độ | công vực |
 | Sông (những dòng lớp nguồn có quanh Việt Nam: Hồng, Đà, Cả, Ba, Mê Kông, Srêpốk…; lớp 1:10m không có sông Mã, Lô, Thái Bình, Hương, Đồng Nai) | Natural Earth 1:10m, lớp `rivers_lake_centerlines` | công vực |
 | Đặt nét núi (không vẽ dải độ cao) | AWS Terrain Tiles, định dạng terrarium, mức 6 (16 tấm, khoảng 1,4 MB, chỉ dùng khi soạn) | dữ liệu mở AWS Open Data |
-| Vân giấy | tự tạo từ nhiễu có seed cố định (`public/ban-do/van-giay.webp`, 5,7 KB) | của dự án |
 
 - Chọn Natural Earth vì là công vực và có lớp quốc gia vẽ theo quan điểm Việt Nam. Không lấy ranh giới từ OpenStreetMap: OSM vẽ theo hiện trạng kiểm soát và không xếp Hoàng Sa vào Việt Nam (đúng như `PLAN.md` đã ghi).
 - Từ dữ liệu nguồn chỉ giữ hình (tọa độ). Mọi tên, mã, thuộc tính đi kèm đều bỏ khi dựng nền, nên trong file nền trên web không có tên gọi nước ngoài nào. Test quét file nền và dữ liệu thời kỳ để chắc chắn.
 - Khi tải lớp `admin_0_countries_vnm`, script kiểm lại: Hoàng Sa và Trường Sa phải nằm trong hình Việt Nam hoặc được vẽ riêng như lớp của Việt Nam; không có đường nào khác ngoài bờ biển Việt Nam quanh hai quần đảo. Nếu lớp quan điểm Việt Nam không có hoặc không đạt, script dừng và báo, không tự lấy lớp khác.
 - Trên biển không vẽ đường ranh giới, vùng đặc quyền kinh tế hay bất kỳ đường nào. Không có đường chín đoạn.
-- `scripts/ban-do/dung-nen.mjs` chạy một lần khi soạn, như `scripts/sa-ban/dung-nen.mjs`: lấy dữ liệu (đệm ở `.cache/ban-do/`), chiếu phẳng quanh [106° Đ, 16° B], giản lược nét (Douglas–Peucker), tách bờ biển với biên giới trên bộ theo đỉnh chung giữa các nước, dựng quầng nước ven bờ và mép đất từ lưới khoảng cách 2 km, rải nét núi theo độ cao với seed cố định, ghi ra `src/lib/banDo/nen.json` (khoảng 63 KB sau gzip). Chạy lại với cùng dữ liệu cho cùng file. Không chạy lúc build hay lúc người dùng xem.
+- `scripts/ban-do/dung-nen.mjs` chạy một lần khi soạn, như `scripts/sa-ban/dung-nen.mjs`: lấy dữ liệu (đệm ở `.cache/ban-do/`), chiếu phẳng quanh [106° Đ, 16° B], giản lược nét (Douglas–Peucker), tách bờ biển với biên giới trên bộ theo đỉnh chung giữa các nước, rải nét núi theo độ cao với seed cố định, ghi ra `src/lib/banDo/nen.json` (khoảng 52 KB sau gzip). Chạy lại với cùng dữ liệu cho cùng file. Không chạy lúc build hay lúc người dùng xem.
 - `scripts/ban-do/tu-tai-lieu.mjs` sinh `src/lib/banDo/thoiKy.ts` từ `thoi-ky.md`; test đọc tài liệu bằng bộ đọc riêng để bắt chỗ sửa tay một bên.
-- Trên web chỉ có SVG và Motion; không thư viện bản đồ, không bản đồ dạng ô, không ảnh vệ tinh, không gọi dịch vụ ngoài.
+- Trên web chỉ có canvas và SVG tự vẽ; không thư viện bản đồ, không bản đồ dạng ô, không ảnh vệ tinh, không gọi dịch vụ ngoài.
 - Chú giải ghi: "Nền là lãnh thổ Việt Nam ngày nay, không phải cương vực thời ấy. Vòng nét đứt: vị trí gần đúng. Dữ liệu nền: Natural Earth (công vực); độ cao: AWS Terrain Tiles."
 
-## Cách vẽ (thủy mặc, theo ảnh mẫu chủ dự án gửi)
+## Cách vẽ: bản đồ là nền trang
 
-- Biển màu nước xanh xám, đậm dần về phía bờ (ba lớp quầng làm nhòe); đất màu giấy, sẫm nhẹ ở mép; sông xanh xám, làm mượt khi nạp.
-- Núi: mỗi ngọn là nét bút lông có mặt khuất đậm bên phải, vài nét rìu bổ, chân núi tan vào giấy; ngọn gần che ngọn xa. Hai mức: "xa" (ngọn to, thưa) cho khung cả nước, "gần" cho khung miền Bắc và Bắc Trung Bộ.
-- Đất nước bạn phủ một lớp giấy mờ để nổi hình Việt Nam; biên giới trên bộ của Việt Nam nét đứt nâu nhạt; không kẻ biên giới giữa các nước bạn.
-- Lớp nền là SVG vẽ theo khung nhìn; khi lia giữa hai khung, cả lớp được dời bằng CSS transform (chỉ compositor làm việc), tới nơi mới vẽ lại cho nét sắc.
+- Không có khung hay tấm giấy. Lớp cảnh trải hết trang (màn từ 1280 px) và nằm dưới các thẻ nhân vật; tên thời kỳ, điểm, nút nổi thẳng trên nền. Phía dưới vùng điểm nền tan hết để nút, chú giải và chân trang đọc rõ. Mặt trống đồng vẫn thấp thoáng phía sau.
+- Màu lấy từ bảng màu sơn mài của trang: biển là chính nền sơn then, ven bờ ánh gỉ đồng; đất nâu sơn mài; bờ biển Việt Nam và sống núi nét vàng quỳ; đất nước bạn chìm hẳn xuống; biên giới trên bộ của Việt Nam nét đứt; không kẻ biên giới giữa các nước bạn.
+- Núi: mỗi ngọn là nét bút lông có mặt khuất bên phải, vài nét rìu bổ, chân núi tan vào đất; ngọn gần che ngọn xa. Hai mức: "xa" (ngọn to, thưa) cho khung cả nước, "gần" cho khung vùng.
+- `src/components/banDo/lopNen.ts` vẽ bằng canvas, mỗi khung nhìn một lần. Lúc lia chỉ dời tấm đã vẽ bằng CSS transform; tới nơi thì tấm nét hiện dần lên trên. (Bản SVG thử trước đó bị vẽ lại liên tục, chỉ được 11–35 hình/giây ở 1920×1080; bản canvas được 50–61, đo trên Intel UHD 630.)
 
 ## Chữ cố định trên nền
 
 | Chữ | Ở đâu |
 |---|---|
 | Quần đảo Hoàng Sa | cạnh quần đảo, khung chính |
-| Quần đảo Trường Sa | cạnh quần đảo, khung chính hoặc ô phụ |
+| Quần đảo Trường Sa | cạnh quần đảo, khung chính |
 | Biển Đông | giữa vùng biển phía đông |
 
 Không ghi tên nước láng giềng, tên vịnh hay tên vùng biển nào khác. Không ghi tên tỉnh trên nền.
 
 ## Khung nhìn
 
-- **Toàn quốc:** đất liền từ Hà Giang tới Cà Mau và quần đảo Hoàng Sa trong khung chính; quần đảo Trường Sa trong một ô phụ có viền ở góc dưới phải (vùng biển trống của khung chính). Mọi khung toàn quốc đều có hai quần đảo, tên tiếng Việt và chữ "Biển Đông".
-- **Vùng:** thời kỳ có điểm dồn ở miền Bắc thì khung nhìn phóng vào vùng ấy (ghi trong từng thời kỳ). Khung vùng không hiện trọn hình đất nước nên không bắt buộc có hai quần đảo; góc khung có ô định vị nhỏ (hình cả nước kèm hai quần đảo, ô chữ nhật đánh dấu vùng đang xem).
+- **Toàn quốc:** đất liền từ Hà Giang tới Cà Mau, quần đảo Hoàng Sa và quần đảo Trường Sa đều nằm trong khung chính, đúng vị trí thật. Khung nào (kể cả lúc đang lia) thấy trọn đất nước thì luôn có tên hai quần đảo và chữ "Biển Đông". Khung vùng thấy quần đảo nào thì ghi tên quần đảo ấy.
+- **Vùng:** thời kỳ có điểm dồn ở miền Bắc thì khung nhìn phóng vào vùng ấy (ghi trong từng thời kỳ). Khung vùng không hiện trọn hình đất nước nên không bắt buộc có hai quần đảo; góc dưới trái có ô định vị nhỏ (hình cả nước kèm hai quần đảo, ô chữ nhật đánh dấu vùng đang xem).
 - **Màn hẹp hơn 1280 px** (điện thoại, máy tính bảng): bản đồ nằm dưới bốn thẻ nhân vật, chữ giới thiệu giữ nguyên, nên thẻ nhân vật đầu tiên vẫn lọt màn hình đầu; gói bản đồ chỉ nạp khi bản đồ vào màn hình.
 - **Khung đầu tiên** khi bản đồ hiện ra là khung toàn quốc (có đủ hai quần đảo, Biển Đông), giữ một nhịp rồi mới lia vào thời kỳ đầu. Khung kết "Việt Nam ngày nay" cũng là khung toàn quốc.
 - Sang thời kỳ mới: khung nhìn lia và phóng tới vùng của thời kỳ ấy; điểm cũ mờ đi, điểm mới hiện lên.
@@ -58,9 +57,9 @@ Mỗi điểm có: mã (không đổi sau khi duyệt), loại, tên thời ấy
 
 | Loại | Ký hiệu |
 |---|---|
-| Kinh đô | ô vuông lồng hai lớp, màu son |
-| Trận đánh | hai nét chéo, màu son |
-| Địa danh, sự kiện | chấm tròn, màu son |
+| Kinh đô | ô vuông lồng hai lớp, màu son trên nền ngà |
+| Trận đánh | hai nét chéo, màu son trên nền ngà |
+| Địa danh, sự kiện | chấm tròn, màu son trên nền ngà |
 | Vị trí gần đúng | ký hiệu có vòng nét đứt bao ngoài |
 | Điểm gắn với một trong 4 nhân vật | ký hiệu như trên, thêm viền đồng; thẻ ngắn có nút "Trò chuyện với <tên>" |
 

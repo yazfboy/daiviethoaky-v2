@@ -48,8 +48,6 @@ export interface NenBanDo {
   truongSa: [number, number, number][];
   /** Sông theo độ lớn: [lớn, vừa, nhỏ]. */
   song: [string, string, string];
-  quangNuoc: string[];
-  mepDat: string[];
   /** Đỉnh núi, mỗi đỉnh 6 số: x, y, bề ngang, cao (% bề ngang), mã hình, 1 nếu trên đất Việt Nam. */
   nuiXa: number[];
   nuiGan: number[];

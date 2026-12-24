@@ -642,9 +642,10 @@ html[data-consent="1"] .consent-gate-ssr {
 @layer components {
 .ban-do-vo {
   display: block;
+  /* min-width 0: dải mốc 10 mục cuộn trong khung, không đẩy rộng cột lưới của trang. */
+  min-width: 0;
   min-height: 0;
-  --halo-giay: #f6eedd;
-  --halo-nuoc: #d3dfdb;
+  --halo: #15100c;
 }
 /* Màn rộng: bản đồ phủ lên ô chữ giới thiệu. Chữ mờ đi 0,5 s; bản đồ hiện lên từ 0,3 s tới 1,0 s. */
 @media (min-width: 1280px) {
@@ -677,21 +678,15 @@ html[data-consent="1"] .consent-gate-ssr {
   }
 }
 
-/* Tấm bản đồ: giấy dó, viền kép ánh đồng như khung tranh treo trên nền sơn then. */
+/* Bản đồ là nền trang: không khung, không tấm giấy; chữ và nút nổi thẳng trên nền sơn then. */
 .ban-do {
+  position: relative;
+  isolation: isolate;
   display: flex;
   height: 100%;
   flex-direction: column;
   gap: 0.45rem;
-  padding: 0.7rem 0.75rem 0.55rem;
-  color: var(--color-ink);
-  background: var(--color-paper);
-  box-shadow:
-    inset 0 0 0 1px rgba(168, 128, 47, 0.55),
-    inset 0 0 0 4px var(--color-paper),
-    inset 0 0 0 5px rgba(168, 128, 47, 0.3),
-    0 18px 40px -18px rgba(0, 0, 0, 0.8);
-  --ring: var(--color-cinnabar);
+  color: var(--color-cream);
 }
 .ban-do-dau {
   display: flex;
@@ -715,41 +710,47 @@ html[data-consent="1"] .consent-gate-ssr {
   visibility: visible;
 }
 .ban-do-tomtat p {
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--color-ink-soft);
+  max-width: 38rem;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-cream);
+}
+.ban-do-dau,
+.ban-do-tomtat,
+.ban-do-chu-giai {
+  text-shadow:
+    0 0 3px var(--halo),
+    0 0 8px var(--halo),
+    0 0 14px var(--halo);
 }
 .ban-do-vung {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
-  background: #cad9d5;
-  box-shadow: inset 0 0 0 1px rgba(91, 122, 126, 0.55);
 }
-.ban-do-lop {
+/* Lớp cảnh trải ra ngoài vùng đặt điểm (left/top/right/bottom âm do BanDo đo). Lót sơn then để trống đồng chỉ còn thấp
+   thoáng phía sau; mép tan dần để chữ và chân trang đọc rõ. */
+.ban-do-canh {
   position: absolute;
   inset: 0;
-  transform-origin: 0 0;
-  will-change: transform;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgba(21, 16, 12, 0.8);
+  /* --day: khoảng từ đáy vùng điểm tới đáy lớp cảnh. Nền tan hết ngay dưới vùng điểm, nhường chỗ cho nút và chữ. */
+  mask-image: linear-gradient(180deg, transparent, #000 9%, #000 calc(100% - var(--day, 0px) - 10px), transparent calc(100% - var(--day, 0px) + 60px));
+}
+@media (min-width: 1280px) {
+  .ban-do-canh {
+    mask-image: linear-gradient(180deg, #000 calc(100% - var(--day, 0px) - 10px), transparent calc(100% - var(--day, 0px) + 70px));
+  }
 }
 .ban-do-nen {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.ban-do-nui {
-  animation: ban-do-hien 0.45s ease both;
-}
-/* Vân giấy tự tạo (public/ban-do/van-giay.webp), nhân màu nhẹ lên cả nền. */
-.ban-do-van {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  background-image: url("/ban-do/van-giay.webp");
-  background-size: 256px;
-  mix-blend-mode: multiply;
-  opacity: 0.2;
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity;
 }
 .ban-do-dan {
   position: absolute;
@@ -774,13 +775,13 @@ html[data-consent="1"] .consent-gate-ssr {
   width: 26px;
   height: 26px;
   transition: transform 0.15s ease;
-  filter: drop-shadow(0 0 1.5px #f6eedd);
+  filter: drop-shadow(0 0 2px #15100c);
 }
 .ban-do-diem:hover .ban-do-ky-hieu,
 .ban-do-diem[aria-expanded="true"] .ban-do-ky-hieu {
   transform: scale(1.18);
 }
-/* Chữ trên bản đồ có viền màu giấy (hoặc màu nước) dày, nên nền ngay sau chữ luôn là viền ấy. */
+/* Chữ trên bản đồ có viền màu sơn then dày, nên nền ngay sau chữ luôn là viền ấy. */
 .ban-do-ten {
   position: absolute;
   left: 0;
@@ -791,11 +792,11 @@ html[data-consent="1"] .consent-gate-ssr {
   line-height: 1.15;
   pointer-events: none;
   text-shadow:
-    0 0 2px var(--halo-giay),
-    0 0 2px var(--halo-giay),
-    0 0 3px var(--halo-giay),
-    0 0 4px var(--halo-giay),
-    0 0 6px var(--halo-giay);
+    0 0 2px var(--halo),
+    0 0 2px var(--halo),
+    0 0 3px var(--halo),
+    0 0 4px var(--halo),
+    0 0 6px var(--halo);
   animation: ban-do-hien 0.35s ease both;
 }
 .ban-do-ten[data-side="l"] {
@@ -812,12 +813,12 @@ html[data-consent="1"] .consent-gate-ssr {
   font-family: var(--font-display);
   font-size: 16px;
   white-space: nowrap;
-  color: var(--color-ink);
+  color: #f3dfb2;
 }
 .ban-do-ten-phu {
   font-size: 12.5px;
   white-space: nowrap;
-  color: #4a3826;
+  color: var(--color-cream);
 }
 .ban-do-chu-co-dinh {
   position: absolute;
@@ -828,44 +829,25 @@ html[data-consent="1"] .consent-gate-ssr {
   line-height: 18px;
   white-space: nowrap;
   text-align: center;
-  color: #2a434c;
+  color: #b9d6ce;
   pointer-events: none;
   text-shadow:
-    0 0 2px var(--halo-nuoc),
-    0 0 2px var(--halo-nuoc),
-    0 0 4px var(--halo-nuoc),
-    0 0 6px var(--halo-nuoc);
+    0 0 2px var(--halo),
+    0 0 2px var(--halo),
+    0 0 4px var(--halo),
+    0 0 6px var(--halo);
   animation: ban-do-hien 0.35s ease both;
 }
 .ban-do-o-phu {
   position: absolute;
   overflow: hidden;
-  background: #cad9d5;
-  box-shadow:
-    0 0 0 1px rgba(91, 122, 126, 0.85),
-    0 0 0 3px var(--color-paper),
-    0 0 0 4px rgba(168, 128, 47, 0.5);
+  background: rgba(21, 16, 12, 0.9);
+  box-shadow: 0 0 0 1px rgba(201, 164, 92, 0.6);
 }
 .ban-do-o-phu svg {
   display: block;
   width: 100%;
   height: 100%;
-}
-.ban-do-o-phu-ten {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 5px;
-  padding: 0 4px;
-  font-family: var(--font-display);
-  font-size: 12.5px;
-  line-height: 1.2;
-  text-align: center;
-  color: #2a434c;
-  text-shadow:
-    0 0 2px var(--halo-nuoc),
-    0 0 2px var(--halo-nuoc),
-    0 0 4px var(--halo-nuoc);
 }
 .ban-do-the {
   position: absolute;
@@ -876,10 +858,10 @@ html[data-consent="1"] .consent-gate-ssr {
   max-height: calc(100% - 16px);
   overflow: auto;
   padding: 0.8rem 0.95rem 0.9rem;
-  background: #f6eedd;
+  background: var(--color-then-soft);
   box-shadow:
-    0 0 0 1px rgba(168, 128, 47, 0.65),
-    0 12px 30px -12px rgba(35, 24, 15, 0.6);
+    0 0 0 1px rgba(201, 164, 92, 0.7),
+    0 14px 34px -10px rgba(0, 0, 0, 0.85);
   animation: ban-do-the 0.22s ease both;
 }
 @media (min-width: 640px) {
@@ -896,10 +878,10 @@ html[data-consent="1"] .consent-gate-ssr {
   width: 44px;
   height: 44px;
   place-items: center;
-  color: var(--color-ink-soft);
+  color: var(--color-cream-muted);
 }
 .ban-do-dong:hover {
-  color: var(--color-cinnabar);
+  color: var(--color-quy);
 }
 .ban-do-tro-chuyen {
   margin-top: 0.75rem;
@@ -929,27 +911,32 @@ html[data-consent="1"] .consent-gate-ssr {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  color: var(--color-ink);
+  color: var(--color-cream);
   border-radius: 2px;
   transition:
     background-color 0.15s ease,
     color 0.15s ease;
 }
 .ban-do-nut:hover {
-  color: var(--color-cinnabar);
-  background: rgba(155, 44, 31, 0.07);
+  color: var(--color-quy);
+  background: rgba(230, 200, 138, 0.1);
 }
 .ban-do-nut-chu {
+  /* Rộng cố định: "Tạm dừng" và "Tiếp tục" dài khác nhau, không được xô dải mốc. */
+  width: 7.4rem;
   padding: 0 0.75rem;
   font-size: 14px;
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  box-shadow: inset 0 0 0 1px rgba(201, 164, 92, 0.55);
 }
 .ban-do-moc {
   display: flex;
   min-width: 0;
   flex: 1 1 12rem;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  /* Hai đầu mờ đi để biết còn mốc phía sau (thay cho thanh cuộn). */
+  mask-image: linear-gradient(90deg, transparent, #000 1.4rem, #000 calc(100% - 1.4rem), transparent);
+  padding-inline: 1rem;
 }
 .ban-do-moc-nut {
   display: flex;
@@ -962,11 +949,11 @@ html[data-consent="1"] .consent-gate-ssr {
   padding: 0 0.4rem;
   font-size: 12px;
   line-height: 1;
-  color: var(--color-ink-soft);
+  color: var(--color-cream-muted);
 }
 .ban-do-moc-nut:hover,
 .ban-do-moc-nut[aria-current] {
-  color: var(--color-ink);
+  color: var(--color-cream);
 }
 .ban-do-moc-cham {
   width: 9px;
@@ -976,8 +963,8 @@ html[data-consent="1"] .consent-gate-ssr {
   transition: transform 0.2s ease;
 }
 .ban-do-moc-nut[aria-current] .ban-do-moc-cham {
-  border-color: var(--color-cinnabar);
-  background: var(--color-cinnabar);
+  border-color: var(--color-quy);
+  background: var(--color-quy);
   transform: scale(1.3);
 }
 .ban-do-moc-ten {
@@ -986,7 +973,7 @@ html[data-consent="1"] .consent-gate-ssr {
 .ban-do-chu-giai {
   font-size: 12px;
   line-height: 1.4;
-  color: var(--color-ink-soft);
+  color: var(--color-cream-muted);
 }
 @keyframes ban-do-hien {
   from {
@@ -1000,7 +987,6 @@ html[data-consent="1"] .consent-gate-ssr {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ban-do-nui,
   .ban-do-ten,
   .ban-do-chu-co-dinh,
   .ban-do-the {

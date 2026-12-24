@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { O_TRUONG_SA, boxKm, camOf, lerpCam, project, toScreen, transformFor, viewRect } from "@/lib/banDo/camera";
+import { camOf, lerpCam, project, thayCaNuoc, toScreen, transformFor, viewRect } from "@/lib/banDo/camera";
 import { THOI_KY_HIEN } from "@/lib/banDo/hien";
-import { HIT, MARK, NAME_H, SUB_H, layoutMap, overlaps, type FixedIn, type Rect } from "@/lib/banDo/layout";
+import { HIT, MARK, NAME_H, SUB_H, chuBienDao, layoutMap, overlaps, type Rect } from "@/lib/banDo/layout";
 import nenJson from "@/lib/banDo/nen.json";
 import { BANDO_SCRIPT, DUNG_MS, GIU_CHU_MS } from "@/lib/banDo/phien";
 import { chaikin } from "@/lib/banDo/smooth";
@@ -205,7 +205,7 @@ describe("chủ quyền và tên gọi", () => {
     }
   });
 
-  it("khung cả nước chứa trọn đất liền và Hoàng Sa; ô phụ chứa trọn Trường Sa", () => {
+  it("khung cả nước chứa trọn đất liền, quần đảo Hoàng Sa và quần đảo Trường Sa", () => {
     for (const aspect of [296 / 296, 326 / 339, 552 / 405, 700 / 520]) {
       const r = viewRect(camOf(P, "toan-quoc", aspect), aspect);
       for (const ll of [
@@ -219,9 +219,8 @@ describe("chủ quyền và tên gọi", () => {
         const [x, y] = project(P, ll);
         expect(x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3], `${aspect} ${ll}`).toBe(true);
       }
+      for (const [x, y] of [...nen.hoangSa, ...nen.truongSa]) expect(x > r[0] && x < r[2] && y > r[1] && y < r[3]).toBe(true);
     }
-    const [x0, y0, x1, y1] = boxKm(P, O_TRUONG_SA);
-    for (const [x, y] of nen.truongSa) expect(x >= x0 && x <= x1 && y >= y0 && y <= y1).toBe(true);
   });
 });
 
@@ -266,15 +265,16 @@ describe("vị trí điểm", () => {
   });
 });
 
-/** Bề rộng chữ ước lượng: Hina Mincho khoảng 0,55 em mỗi ký tự, Literata 0,56. */
-const measure = (text: string, kind: "name" | "sub" | "fixed") => text.length * (kind === "name" ? 16 : kind === "sub" ? 12.5 : 14) * 0.56 + 2;
+/** Bề rộng chữ ước lượng: Hina Mincho khoảng 0,5 em mỗi ký tự, Literata 0,56. */
+const measure = (text: string, kind: "name" | "sub" | "fixed") => text.length * (kind === "name" ? 16 * 0.5 : kind === "sub" ? 12.5 * 0.56 : 14 * 0.5) + 2;
 
 /** Cỡ vùng vẽ đo trong trình duyệt: điện thoại 360×740 và 390×844, màn 1280 và 1920. */
 const SIZES: [string, number, number][] = [
-  ["360×740", 296, 296],
-  ["390×844", 326, 339],
-  ["1280×800", 420, 330],
-  ["1920×1080", 552, 405],
+  ["360×740", 320, 342],
+  ["390×844", 350, 363],
+  ["1280×720", 434, 312],
+  ["768×1024", 704, 500],
+  ["1920×1080", 576, 508],
 ];
 
 describe("bố cục điểm và chữ", () => {
@@ -286,21 +286,13 @@ describe("bố cục điểm và chữ", () => {
           const [x, y] = toScreen(cam, W, H, project(P, d.toaDo));
           return { id: d.id, x, y, name: d.ten, sub: d.nam };
         });
-        const fixed: FixedIn[] = [];
-        const toan = t.khung === "toan-quoc";
-        if (toan) {
-          const [hx, hy] = toScreen(cam, W, H, project(P, [112.0, 16.45]));
-          fixed.push({ id: "hoang-sa", text: "Quần đảo Hoàng Sa", h: 18, at: [[hx, hy + 24], [hx - 30, hy + 24], [hx - 60, hy + 24], [hx, hy - 24], [hx - 60, hy - 24]] });
-          fixed.push({
-            id: "bien-dong",
-            text: "Biển Đông",
-            h: 18,
-            at: ([[110.4, 14.4], [110.1, 12.8], [109.4, 18.3], [111.4, 19.6]] as [number, number][]).map((ll) => toScreen(cam, W, H, project(P, ll))),
-          });
-        }
-        const insetW = Math.round(Math.min(W * 0.3, 176));
-        const inset: Rect = [W - 8 - insetW, H - 8 - Math.round(insetW * 0.98), W - 8, H - 8];
-        const out = layoutMap(pts, fixed, W, H, [inset], measure);
+        const toan = thayCaNuoc(P, cam, W / H);
+        expect(toan, `${name} ${t.id}`).toBe(t.khung === "toan-quoc");
+        const fixed = chuBienDao(P, cam, W, H, toan);
+        // Khung vùng có ô định vị ở góc dưới trái; khung cả nước không có ô nào.
+        const locW = Math.round(Math.min(W * 0.2, 96));
+        const loc: Rect = [0, H - 8 - Math.round(locW * 1.183), locW, H - 8];
+        const out = layoutMap(pts, fixed, W, H, toan ? [] : [loc], measure);
         const where = `${name} ${t.id}`;
         // Ô bấm trong khung, không chồng nhau.
         for (const [i, a] of out.points.entries()) {
@@ -318,13 +310,21 @@ describe("bố cục điểm và chữ", () => {
           for (const m of labels.slice(i + 1)) expect(overlaps(l.r, m.r), `${where} ${l.id}/${m.id}`).toBe(false);
           for (const m of marks) if (m.id !== l.id) expect(overlaps(l.r, m.r), `${where} ${l.id} đè ${m.id}`).toBe(false);
           for (const f of out.fixed) expect(overlaps(l.r, f.rect), `${where} ${l.id} đè ${f.id}`).toBe(false);
-          if (toan) expect(overlaps(l.r, inset), `${where} ${l.id} đè ô phụ`).toBe(false);
+          if (!toan) expect(overlaps(l.r, loc), `${where} ${l.id} đè ô định vị`).toBe(false);
         }
+        for (const f of out.fixed) {
+          expect(f.rect[0] >= 0 && f.rect[2] <= W && f.rect[1] >= 0 && f.rect[3] <= H, `${where} ${f.id} tràn`).toBe(true);
+          if (!toan) expect(overlaps(f.rect, loc), `${where} ${f.id} đè ô định vị`).toBe(false);
+        }
+        // Thấy quần đảo Hoàng Sa trong khung thì phải có tên.
+        const [hx, hy] = toScreen(cam, W, H, project(P, [112.0, 16.45]));
+        if (hx > 0 && hx < W && hy > 0 && hy < H) expect(out.fixed.some((f) => f.id === "hoang-sa"), where).toBe(true);
         if (toan) {
-          expect(out.fixed.map((f) => f.id).sort(), where).toEqual(["bien-dong", "hoang-sa"]);
+          expect(out.fixed.map((f) => f.id).sort(), where).toEqual(["bien-dong", "hoang-sa", "truong-sa"]);
           for (const f of out.fixed) {
             expect(f.rect[0] >= 0 && f.rect[2] <= W && f.rect[1] >= 0 && f.rect[3] <= H, `${where} ${f.id} tràn`).toBe(true);
-            expect(overlaps(f.rect, inset), `${where} ${f.id} đè ô phụ`).toBe(false);
+            for (const g of out.fixed) if (g.id !== f.id) expect(overlaps(f.rect, g.rect), `${where} ${f.id}/${g.id}`).toBe(false);
+            for (const m of marks) expect(overlaps(f.rect, m.r), `${where} ${f.id} đè ${m.id}`).toBe(false);
           }
         }
         // Ở màn rộng, điểm nào cũng hiện được tên.

@@ -15,10 +15,15 @@ export interface Cam {
   w: number;
 }
 
-/** Khung cả nước: đất liền và quần đảo Hoàng Sa; Trường Sa ở ô phụ góc dưới phải. */
-export const TOAN_QUOC: [number, number, number, number] = [102.1, 8.2, 113.3, 23.45];
-/** Khung ô phụ Trường Sa. */
-export const O_TRUONG_SA: [number, number, number, number] = [111.4, 7.2, 116.4, 11.9];
+/** Khung cả nước: đất liền, quần đảo Hoàng Sa và quần đảo Trường Sa, đúng vị trí thật. */
+export const TOAN_QUOC: [number, number, number, number] = [102.1, 6.9, 116.7, 23.45];
+/** Lề nền vẽ thêm quanh vùng xem (px): bản đồ là nền trang nên trải ra ngoài vùng đặt điểm. */
+export interface Le {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
 /** Dưới bề ngang này (km) thì vẽ núi mức "gần". */
 export const NUI_GAN_DUOI_KM = 760;
 
@@ -50,7 +55,20 @@ export function viewRect(c: Cam, aspect: number): [number, number, number, numbe
   return [c.cx - c.w / 2, c.cy - h / 2, c.cx + c.w / 2, c.cy + h / 2];
 }
 
-/** Khung nhìn bao cả hai khung (dùng làm viewBox khi lia từ khung này sang khung kia). */
+/** Khung nhìn đang thấy trọn đất liền và hai quần đảo: khi đó phải có tên hai quần đảo và Biển Đông. */
+export function thayCaNuoc(p: Proj, c: Cam, aspect: number): boolean {
+  const v = viewRect(c, aspect);
+  const [x0, y0, x1, y1] = boxKm(p, [102.14, 7.0, 116.5, 23.39]);
+  return v[0] <= x0 && v[1] <= y0 && v[2] >= x1 && v[3] >= y1;
+}
+
+/** Khung a phủ kín khung b (a không hẹp hơn b), nên tấm nền vẽ theo a dùng được khi xem b. */
+export function thayRong(a: Cam, b: Cam, aspect: number): boolean {
+  const [x, y] = [viewRect(a, aspect), viewRect(b, aspect)];
+  return x[0] <= y[0] + 0.5 && x[1] <= y[1] + 0.5 && x[2] >= y[2] - 0.5 && x[3] >= y[3] - 0.5;
+}
+
+/** Khung nhìn bao cả hai khung (tấm nền khi lia từ khung này sang khung kia). */
 export function unionCam(a: Cam, b: Cam, aspect: number): Cam {
   const ra = viewRect(a, aspect);
   const rb = viewRect(b, aspect);
@@ -90,9 +108,4 @@ export function transformFor(base: Cam, c: Cam, W: number, H: number): string {
   const s = base.w / c.w;
   const [tx, ty] = toScreen(c, W, H, [base.cx - base.w / 2, base.cy - (base.w * H) / W / 2]);
   return `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${s.toFixed(5)})`;
-}
-
-export function viewBoxOf(c: Cam, aspect: number): string {
-  const [x0, y0, x1, y1] = viewRect(c, aspect);
-  return `${x0.toFixed(2)} ${y0.toFixed(2)} ${(x1 - x0).toFixed(2)} ${(y1 - y0).toFixed(2)}`;
 }

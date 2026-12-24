@@ -1,8 +1,10 @@
+import { project, toScreen, type Cam, type Proj } from "./camera";
+
 /**
  * Đặt nút bấm và tên điểm trên bản đồ (Phase 11). Thuần tính toán để test được ở mọi cỡ khung.
  * - Nút bấm của điểm là ô HIT×HIT quanh vị trí thật; hai nút chồng nhau thì đẩy ra, kèm nét dẫn về vị trí thật.
  * - Tên điểm (tên + năm) thử bốn phía quanh nút; không đủ chỗ thì bỏ dòng năm, rồi bỏ cả tên (nút vẫn bấm được).
- * - Chữ cố định (Quần đảo Hoàng Sa, Biển Đông) đặt trước, thử lần lượt các chỗ đã cho; luôn hiện.
+ * - Chữ cố định (Quần đảo Hoàng Sa, Biển Đông) đặt trước, tránh ký hiệu điểm, thử lần lượt các chỗ đã cho; luôn hiện.
  */
 
 export const HIT = 44;
@@ -29,6 +31,8 @@ export interface FixedIn {
   at: [number, number][];
   text: string;
   h: number;
+  /** Không đủ chỗ thì bỏ (chỉ cho khung vùng). */
+  tuyChon?: boolean;
 }
 
 export interface PointOut {
@@ -45,6 +49,7 @@ export interface PointOut {
 
 export interface FixedOut {
   id: string;
+  text: string;
   x: number;
   y: number;
   w: number;
@@ -54,6 +59,56 @@ export interface FixedOut {
 export interface LayoutOut {
   points: PointOut[];
   fixed: FixedOut[];
+}
+
+/**
+ * Tên biển, đảo cùng các chỗ có thể đặt, theo khung nhìn đang xem. Khung cả nước (caNuoc) luôn có đủ ba tên; khung vùng
+ * thì thấy quần đảo nào ghi tên quần đảo ấy.
+ */
+export function chuBienDao(p: Proj, c: Cam, W: number, H: number, caNuoc: boolean): FixedIn[] {
+  const all = tenBienDao(p, c, W, H);
+  if (caNuoc) return all;
+  return all
+    .map((f) => ({ ...f, tuyChon: f.id === "bien-dong", at: f.at.filter(([x, y]) => x > 0 && y > 0 && x < W && y < H) }))
+    .filter((f) => f.at.length > 0);
+}
+
+function tenBienDao(p: Proj, c: Cam, W: number, H: number): FixedIn[] {
+  const [hx, hy] = toScreen(c, W, H, project(p, [112.0, 16.45]));
+  const [tx, ty] = toScreen(c, W, H, project(p, [114.2, 8.2]));
+  const [, tn] = toScreen(c, W, H, project(p, [114.2, 11.4]));
+  const bien: [number, number][] = [
+    [112.6, 13.7],
+    [111.6, 13.4],
+    [113.6, 14.0],
+    [112.6, 18.6],
+  ];
+  return [
+    {
+      id: "hoang-sa",
+      text: "Quần đảo Hoàng Sa",
+      h: 18,
+      at: [
+        [hx, hy + 24],
+        [hx + 16, hy + 24],
+        [hx + 30, hy + 24],
+        [hx - 20, hy + 24],
+        [hx - 40, hy + 24],
+        [hx, hy - 24],
+        [hx + 20, hy - 24],
+      ],
+    },
+    {
+      id: "truong-sa",
+      text: "Quần đảo Trường Sa",
+      h: 18,
+      at: [0, -14, -28, -42].flatMap((dx) => [
+        [tx + dx, ty + 4] as [number, number],
+        [tx + dx, tn - 12] as [number, number],
+      ]),
+    },
+    { id: "bien-dong", text: "Biển Đông", h: 18, at: bien.map((ll) => toScreen(c, W, H, project(p, ll))) },
+  ];
 }
 
 export const overlaps = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -109,15 +164,20 @@ export function layoutMap(
   measure: (text: string, kind: "name" | "sub" | "fixed") => number,
 ): LayoutOut {
   const taken: Rect[] = [...blocked];
+  const sep = separate(pts, W, H);
+  const marks = sep.map((b) => around(b.bx, b.by, MARK));
   const fixedOut: FixedOut[] = [];
   for (const f of fixed) {
     const w = measure(f.text, "fixed");
     let best: FixedOut | null = null;
-    for (const [x, y] of f.at) {
+    for (const [ax, ay] of f.at) {
+      // Sát mép thì dịch chữ vào trong cho trọn tên.
+      const x = Math.min(W - EDGE - w / 2, Math.max(EDGE + w / 2, ax));
+      const y = Math.min(H - EDGE - f.h / 2, Math.max(EDGE + f.h / 2, ay));
       const rect: Rect = [x - w / 2, y - f.h / 2, x + w / 2, y + f.h / 2];
-      const cand = { id: f.id, x, y, w, rect };
-      if (!best) best = cand;
-      if (inside(rect, W, H) && !taken.some((t) => overlaps(t, rect))) {
+      const cand = { id: f.id, text: f.text, x, y, w, rect };
+      if (!best && !f.tuyChon) best = cand;
+      if (inside(rect, W, H) && ![...taken, ...marks].some((t) => overlaps(t, rect))) {
         best = cand;
         break;
       }
@@ -128,8 +188,6 @@ export function layoutMap(
     }
   }
 
-  const sep = separate(pts, W, H);
-  const marks = sep.map((b) => around(b.bx, b.by, MARK));
   // Tên điểm không đè lên ký hiệu của điểm khác lẫn chính nó, cũng không đè chữ cố định.
   const labelTaken: Rect[] = [...taken, ...marks];
   const out: PointOut[] = pts.map((p, i) => ({

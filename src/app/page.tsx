@@ -10,7 +10,7 @@ import { HOME_PANELS, HOME_TEXT } from "@/lib/ui/homeCopy";
 
 export default function HomePage() {
   return (
-    <main className="on-then flex min-h-dvh flex-col text-cream">
+    <main className="on-then relative flex min-h-dvh flex-col text-cream">
       <div className="relative mx-auto grid w-full max-w-[1560px] flex-1 content-start gap-7 px-5 pt-7 pb-6 sm:px-8 sm:pt-12 lg:px-12 lg:py-12 xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] xl:content-center xl:gap-14 xl:py-10 2xl:grid-cols-[minmax(0,6fr)_minmax(0,8fr)] 2xl:px-20">
         <header className="home-text xl:-mt-[4vh]">
           <div className="flex items-center gap-3 sm:gap-5 xl:flex-col xl:items-start xl:gap-4">
@@ -34,7 +34,7 @@ export default function HomePage() {
           </p>
         </header>
 
-        <nav aria-label={HOME_TEXT.pick} className="screen-fold">
+        <nav aria-label={HOME_TEXT.pick} className="screen-fold relative z-[1]">
           <div className="grid gap-2.5 sm:grid-cols-4 sm:gap-1">
             {CHARACTERS.map((c, i) => (
               <Panel key={c.id} character={c} index={i} />
@@ -42,12 +42,13 @@ export default function HomePage() {
           </div>
         </nav>
 
-        {/* Bản đồ 4.000 năm (Phase 11): màn ≥ 1280 px phủ lên ô của phần chữ giới thiệu (chữ mờ đi, bản đồ hiện lên);
-            màn hẹp hơn nằm dưới các thẻ nhân vật. Kích thước cố định ngay từ đầu nên không xô lệch bố cục. */}
-        <BanDoTrangChu className="h-[42rem] sm:h-[46rem] xl:absolute xl:inset-0 xl:col-[1/2] xl:row-[1/2] xl:h-auto" />
+        {/* Bản đồ 4.000 năm (Phase 11) là nền của trang. Màn ≥ 1280 px: nền trải hết trang, nằm dưới các thẻ; tên thời kỳ,
+            điểm và nút nằm ở ô của phần chữ giới thiệu (chữ mờ đi, bản đồ hiện lên). Màn hẹp hơn: ở dưới các thẻ nhân vật.
+            Chỗ của bản đồ cố định ngay từ đầu nên không xô lệch bố cục. */}
+        <BanDoTrangChu className="h-[44rem] sm:h-[50rem] xl:absolute xl:inset-x-0 xl:-inset-y-[5vh] xl:col-[1/2] xl:row-[1/2] xl:h-auto" />
       </div>
 
-      <footer className="mx-auto w-full max-w-[1560px] px-5 pb-6 sm:px-8 lg:px-12 2xl:px-20">
+      <footer className="relative z-[1] mx-auto w-full max-w-[1560px] px-5 pb-6 sm:px-8 lg:px-12 2xl:px-20">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex max-w-3xl flex-wrap items-baseline gap-x-3">
             <AiNotice tone="then" className="max-w-2xl" />

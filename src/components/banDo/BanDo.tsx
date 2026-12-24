@@ -3,28 +3,25 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import {
-  NUI_GAN_DUOI_KM,
-  O_TRUONG_SA,
   boxKm,
   camOf,
   flyMs,
   lerpCam,
   project,
+  thayCaNuoc,
   toScreen,
-  transformFor,
-  unionCam,
-  viewBoxOf,
   viewRect,
   type Cam,
+  type Le,
 } from "@/lib/banDo/camera";
 import { THOI_KY_HIEN } from "@/lib/banDo/hien";
-import { HIT, layoutMap, separate, type FixedIn, type LayoutOut, type Rect } from "@/lib/banDo/layout";
+import { HIT, chuBienDao, layoutMap, separate, type LayoutOut, type Rect } from "@/lib/banDo/layout";
 import nenJson from "@/lib/banDo/nen.json";
 import { DUNG_MS, MO_MAN_MS } from "@/lib/banDo/phien";
 import type { DiemBanDo, LoaiDiem, NenBanDo, ThoiKy } from "@/lib/banDo/types";
 import { CHARACTERS } from "@/lib/characters";
 import type { BanDoProps } from "./BanDoTrangChu";
-import { MAU, NenSvg } from "./NenSvg";
+import { LopNen, MAU } from "./lopNen";
 
 const nen = nenJson as unknown as NenBanDo;
 const P = nen.proj;
@@ -85,6 +82,17 @@ function makeMeasure() {
 /** Dòng phụ dưới tên điểm: năm, bỏ nếu tên đã có năm (vd "Sông Bạch Đằng, 938"). */
 export const phu = (d: DiemBanDo) => (d.ten.includes(d.nam) ? "" : d.nam);
 
+/** Vị trí trong trang theo bố cục (không tính transform của hiệu ứng chuyển trang). */
+function viTri(el: HTMLElement): [number, number] {
+  let x = 0;
+  let y = 0;
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
+  return [x, y];
+}
+
 const sameCam = (a: Cam, b: Cam) => Math.abs(a.cx - b.cx) < 0.05 && Math.abs(a.cy - b.cy) < 0.05 && Math.abs(a.w - b.w) < 0.05;
 
 /** Thứ tự đặt tên: điểm gắn nhân vật trước, rồi kinh đô, trận đánh, còn lại. */
@@ -101,16 +109,17 @@ export function BanDo({ shown }: BanDoProps) {
   const [focusMap, setFocusMap] = useState(false);
   const [touchMap, setTouchMap] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [size, setSize] = useState<{ W: number; H: number } | null>(null);
-  const [base, setBase] = useState<Cam | null>(null);
+  const [size, setSize] = useState<{ W: number; H: number; le: Le } | null>(null);
   const [live, setLive] = useState<Cam | null>(null);
   const [flying, setFlying] = useState(false);
   const [moMan, setMoMan] = useState(false);
   const [msg, setMsg] = useState("");
 
   const areaRef = useRef<HTMLDivElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const canhRef = useRef<HTMLDivElement>(null);
+  const nenRef = useRef<LopNen | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLOListElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const markRefs = useRef(new Map<string, HTMLButtonElement>());
   const liveRef = useRef<Cam | null>(null);
@@ -120,16 +129,30 @@ export function BanDo({ shown }: BanDoProps) {
 
   const tk = LIST[idx];
 
-  // Cỡ vùng vẽ.
+  // Cỡ vùng đặt điểm, và lề nền trải ra quanh nó: màn rộng thì nền phủ hết trang (nằm dưới các thẻ), màn hẹp thì
+  // phủ hết bề ngang màn hình trong phần của bản đồ.
   useEffect(() => {
     const el = areaRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => {
-      const W = Math.round(e.contentRect.width);
-      const H = Math.round(e.contentRect.height);
-      if (W > 0 && H > 0) setSize((s) => (s && s.W === W && s.H === H ? s : { W, H }));
-    });
-    ro.observe(el);
+    const page = el?.closest("main");
+    const box = el?.closest<HTMLElement>(".ban-do-vo");
+    if (!el || !page || !box) return;
+    const xl = matchMedia("(min-width: 1280px)");
+    const measure = () => {
+      const [x, y] = viTri(el);
+      const W = el.offsetWidth;
+      const H = el.offsetHeight;
+      if (!W || !H) return;
+      const host = xl.matches ? page : box;
+      const [px] = viTri(page);
+      const [, hy] = viTri(host);
+      // Bớt 1 px ở phải và dưới: vị trí làm tròn có thể dôi ra, làm trang mọc thanh cuộn.
+      const le = { l: x - px, t: y - hy, r: px + page.offsetWidth - x - W - 1, b: hy + host.offsetHeight - y - H - 1 };
+      setSize((s) =>
+        s && s.W === W && s.H === H && s.le.l === le.l && s.le.t === le.t && s.le.r === le.r && s.le.b === le.b ? s : { W, H, le },
+      );
+    };
+    const ro = new ResizeObserver(measure);
+    for (const e of [el, page, box]) ro.observe(e);
     return () => ro.disconnect();
   }, []);
 
@@ -146,50 +169,60 @@ export function BanDo({ shown }: BanDoProps) {
 
   const aspect = size ? size.W / size.H : 1;
   const target = useMemo(() => (size ? camOf(P, moMan ? tk.khung : "toan-quoc", aspect) : null), [size, moMan, tk, aspect]);
-  const targetToanQuoc = (moMan ? tk.khung : "toan-quoc") === "toan-quoc";
+  const caNuoc = live ? thayCaNuoc(P, live, aspect) : true;
 
-  // Lia tới khung đích. Lớp nền vẽ theo khung bao cả hai đầu, rồi dời bằng CSS transform (chỉ compositor làm việc);
-  // tới nơi thì vẽ lại đúng khung đích cho nét sắc.
-  useEffect(() => {
-    if (!target || !size) return;
+  // Lớp nền (canvas): dựng một lần, đổi cỡ thì vẽ lại.
+  useLayoutEffect(() => {
+    if (!canhRef.current) return;
+    const nenVe = new LopNen(canhRef.current, nen);
+    nenRef.current = nenVe;
+    return () => {
+      nenRef.current = null;
+      nenVe.huy();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!size || !nenRef.current) return;
+    nenRef.current.coGian(size.W, size.H, size.le);
+    liveRef.current = null;
+  }, [size]);
+
+  // Lia tới khung đích: lúc lia chỉ dời tấm nền đã vẽ, tới nơi mới vẽ tấm nét.
+  useLayoutEffect(() => {
+    const nenVe = nenRef.current;
+    if (!target || !size || !nenVe) return;
     cancelAnimationFrame(rafRef.current);
     const from = liveRef.current;
-    if (!from || reduce || !shown || sameCam(from, target)) {
+    if (from && sameCam(from, target)) return;
+    if (!from || reduce || !shown) {
       liveRef.current = target;
-      setBase(target);
+      nenVe.hien(target);
       setLive(target);
       setFlying(false);
       return;
     }
-    const u = unionCam(from, target, size.W / size.H);
-    setBase(u);
-    setLive(from);
+    nenVe.batDau(from, target);
     setFlying(true);
     const ms = flyMs(from, target);
-    const t0 = performance.now();
+    let t0 = 0;
     const step = (now: number) => {
-      const t = (now - t0) / ms;
+      // Tính giờ từ khung hình đầu sau khi vẽ xong tấm phủ, để lần vẽ đó không ăn mất đoạn đầu.
+      t0 ||= now;
+      const t = Math.min(1, (now - t0) / ms);
+      const c = t >= 1 ? target : lerpCam(from, target, t);
+      liveRef.current = c;
+      setLive(c);
       if (t >= 1) {
-        liveRef.current = target;
-        setBase(target);
-        setLive(target);
+        nenVe.toiNoi(target);
         setFlying(false);
         return;
       }
-      const c = lerpCam(from, target, t);
-      liveRef.current = c;
-      setLive(c);
+      nenVe.dat(c, t);
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
   }, [target, size, reduce, shown]);
-
-  useLayoutEffect(() => {
-    const el = wrapRef.current;
-    if (!el || !base || !live || !size) return;
-    el.style.transform = sameCam(base, live) ? "" : transformFor(base, live, size.W, size.H);
-  }, [base, live, size]);
 
   // Tự chuyển thời kỳ.
   const running =
@@ -207,6 +240,15 @@ export function BanDo({ shown }: BanDoProps) {
     else delete html.dataset.sang;
   }, [shown, moMan, tk]);
   useEffect(() => () => void delete document.documentElement.dataset.sang, []);
+
+  // Dải mốc dài hơn khung thì cuộn ngang tới mốc đang xem (chỉ cuộn dải, không đụng tới cuộn trang).
+  useEffect(() => {
+    const rail = railRef.current;
+    const li = rail?.children[idx] as HTMLElement | undefined;
+    if (!rail || !li) return;
+    const left = li.offsetLeft - rail.offsetLeft - (rail.clientWidth - li.offsetWidth) / 2;
+    rail.scrollTo({ left, behavior: reduce ? "auto" : "smooth" });
+  }, [idx, reduce]);
 
   const go = useCallback(
     (i: number) => {
@@ -251,12 +293,10 @@ export function BanDo({ shown }: BanDoProps) {
   const W = size?.W ?? 0;
   const H = size?.H ?? 0;
   const diem = useMemo(() => [...tk.diem].sort((a, b) => order(a) - order(b)), [tk]);
-  const insetW = Math.round(Math.min(W * 0.3, 176));
-  const insetH = Math.round(insetW * 0.98);
-  const insetRect: Rect = [W - 8 - insetW, H - 8 - insetH, W - 8, H - 8];
   const locW = Math.round(Math.min(W * 0.2, 96));
   const locH = Math.round(locW * DINH_VI_TI_LE);
-  const locRect: Rect = [W - 8 - locW, H - 8 - locH, W - 8, H - 8];
+  // Góc trái: phía ấy là đất liền nước bạn, không che quần đảo hay tên trên biển.
+  const locRect: Rect = [0, H - 8 - locH, locW, H - 8];
 
   const layout: LayoutOut | null = useMemo(() => {
     if (!live || !W || !H) return null;
@@ -265,49 +305,21 @@ export function BanDo({ shown }: BanDoProps) {
       const [x, y] = toScreen(live, W, H, project(P, d.toaDo));
       return { id: d.id, x, y, name: d.ten, sub: phu(d) };
     });
+    measureRef.current ??= makeMeasure();
+    const fixed = chuBienDao(P, live, W, H, caNuoc);
+    const blocked: Rect[] = caNuoc ? [] : [locRect];
     if (flying) {
-      // Đang lia: chỉ dời nút theo bản đồ, chưa đặt chữ.
+      // Đang lia: dời nút theo bản đồ, chưa đặt tên điểm; còn thấy trọn đất nước thì tên biển, đảo vẫn hiện.
       const sep = separate(pts, W, H);
       return {
         points: pts.map((p, i) => ({ id: p.id, x: p.x, y: p.y, bx: sep[i].bx, by: sep[i].by, leader: false, label: null })),
-        fixed: [],
+        fixed: layoutMap([], fixed, W, H, blocked, measureRef.current).fixed,
       };
     }
-    measureRef.current ??= makeMeasure();
-    const fixed: FixedIn[] = [];
-    if (targetToanQuoc) {
-      const [hx, hy] = toScreen(live, W, H, project(P, [112.0, 16.45]));
-      fixed.push({
-        id: "hoang-sa",
-        text: "Quần đảo Hoàng Sa",
-        h: 18,
-        at: [
-          [hx, hy + 24],
-          [hx - 30, hy + 24],
-          [hx - 60, hy + 24],
-          [hx, hy - 24],
-          [hx - 60, hy - 24],
-        ],
-      });
-      fixed.push({
-        id: "bien-dong",
-        text: "Biển Đông",
-        h: 18,
-        at: (
-          [
-            [110.4, 14.4],
-            [110.1, 12.8],
-            [109.4, 18.3],
-            [111.4, 19.6],
-          ] as [number, number][]
-        ).map((ll) => toScreen(live, W, H, project(P, ll))),
-      });
-    }
-    const blocked: Rect[] = [targetToanQuoc ? insetRect : locRect];
     return layoutMap(pts, fixed, W, H, blocked, measureRef.current);
-    // insetRect/locRect suy từ W, H
+    // locRect suy từ W, H
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, W, H, diem, flying, targetToanQuoc, moMan]);
+  }, [live, W, H, diem, flying, caNuoc, moMan]);
 
   const open = openId ? diem.find((d) => d.id === openId) ?? null : null;
 
@@ -328,8 +340,8 @@ export function BanDo({ shown }: BanDoProps) {
           <div className="ban-do-chong">
             {LIST.map((t, i) => (
               <div key={t.id} aria-hidden={i !== idx} data-on={i === idx ? "" : undefined}>
-                <h2 className="font-display text-[1.3rem] leading-tight text-ink sm:text-[1.45rem]">{t.ten}</h2>
-                <p className="text-[13.5px] text-ink-soft">{t.khoang}</p>
+                <h2 className="font-display text-[1.3rem] leading-tight text-quy sm:text-[1.45rem]">{t.ten}</h2>
+                <p className="text-[13.5px] text-cream-muted">{t.khoang}</p>
               </div>
             ))}
           </div>
@@ -356,17 +368,18 @@ export function BanDo({ shown }: BanDoProps) {
           if (!areaRef.current?.contains(e.relatedTarget as Node | null)) setFocusMap(false);
         }}
       >
-        <div ref={wrapRef} className="ban-do-lop" role="img" aria-label={`Bản đồ Việt Nam ngày nay, thời kỳ ${tk.ten}`}>
-          {base && size ? (
-            <NenSvg
-              nen={nen}
-              viewBox={viewBoxOf(base, size.W / size.H)}
-              lod={base.w < NUI_GAN_DUOI_KM ? "gan" : "xa"}
-              pxKm={base.w / size.W}
-            />
-          ) : null}
-        </div>
-        <div className="ban-do-van" aria-hidden />
+        {/* Bản đồ là nền của trang: trải ra ngoài vùng đặt điểm, nằm dưới mọi thứ khác. */}
+        <div
+          ref={canhRef}
+          className="ban-do-canh"
+          role="img"
+          aria-label={`Bản đồ Việt Nam ngày nay, thời kỳ ${tk.ten}`}
+          style={
+            size
+              ? ({ left: -size.le.l, top: -size.le.t, right: -size.le.r, bottom: -size.le.b, "--day": `${size.le.b}px` } as React.CSSProperties)
+              : { display: "none" }
+          }
+        />
 
         {layout ? (
           <>
@@ -375,8 +388,8 @@ export function BanDo({ shown }: BanDoProps) {
                 .filter((p) => p.leader)
                 .map((p) => (
                   <g key={p.id}>
-                    <line x1={p.x} y1={p.y} x2={p.bx} y2={p.by} stroke="#7a2016" strokeWidth="1" strokeDasharray="2 2" />
-                    <circle cx={p.x} cy={p.y} r="2.2" fill="#7a2016" />
+                    <line x1={p.x} y1={p.y} x2={p.bx} y2={p.by} stroke="#e6c88a" strokeWidth="1" strokeDasharray="2 2" />
+                    <circle cx={p.x} cy={p.y} r="2.2" fill="#e6c88a" />
                   </g>
                 ))}
             </svg>
@@ -386,7 +399,7 @@ export function BanDo({ shown }: BanDoProps) {
                 className="ban-do-chu-co-dinh"
                 style={{ transform: `translate(${(f.x - f.w / 2).toFixed(1)}px, ${(f.y - 9).toFixed(1)}px)`, width: f.w }}
               >
-                {f.id === "hoang-sa" ? "Quần đảo Hoàng Sa" : "Biển Đông"}
+                {f.text}
               </span>
             ))}
             {layout.points.map((p) => {
@@ -426,13 +439,7 @@ export function BanDo({ shown }: BanDoProps) {
           </>
         ) : null}
 
-        {size ? (
-          targetToanQuoc ? (
-            <OTruongSa rect={insetRect} />
-          ) : live ? (
-            <ODinhVi rect={locRect} view={live} aspect={size.W / size.H} />
-          ) : null
-        ) : null}
+        {size && live && !caNuoc ? <ODinhVi rect={locRect} view={live} aspect={size.W / size.H} /> : null}
 
         {open ? (
           <div ref={cardRef} className="ban-do-the" role="dialog" aria-labelledby="ban-do-the-ten">
@@ -448,15 +455,15 @@ export function BanDo({ shown }: BanDoProps) {
                 <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
               </svg>
             </button>
-            <h3 id="ban-do-the-ten" className="pr-10 font-display text-[1.25rem] leading-tight text-ink">
+            <h3 id="ban-do-the-ten" className="pr-10 font-display text-[1.25rem] leading-tight text-quy">
               {open.ten}
             </h3>
-            <p className="mt-1 text-[13.5px] text-ink-soft">
+            <p className="mt-1 text-[13.5px] text-cream-muted">
               {open.nam} · nay là {open.tenNay}
               {open.ganDung ? " · vị trí gần đúng" : ""}
             </p>
-            <p className="mt-2 text-[14.5px] leading-relaxed text-ink">{open.moTa}</p>
-            <p className="mt-2 text-[12.5px] leading-snug text-ink-soft">Nguồn: {open.nguon}</p>
+            <p className="mt-2 text-[14.5px] leading-relaxed text-cream">{open.moTa}</p>
+            <p className="mt-2 text-[12.5px] leading-snug text-cream-muted">Nguồn: {open.nguon}</p>
             {open.nhanVat ? (
               <TransitionLink href={`/tro-chuyen/${open.nhanVat}`} className="ban-do-tro-chuyen">
                 Trò chuyện với {tenNhanVat(open.nhanVat)}
@@ -499,7 +506,7 @@ export function BanDo({ shown }: BanDoProps) {
             </svg>
           </button>
         </div>
-        <ol className="ban-do-moc" aria-label="Dải mốc thời gian">
+        <ol ref={railRef} className="ban-do-moc" aria-label="Dải mốc thời gian">
           {LIST.map((t, i) => (
             <li key={t.id}>
               <button
@@ -533,8 +540,8 @@ export function BanDo({ shown }: BanDoProps) {
 function KyHieu({ loai, ganDung, nhanVat }: { loai: LoaiDiem; ganDung: boolean; nhanVat: boolean }) {
   return (
     <svg viewBox="-13 -13 26 26" className="ban-do-ky-hieu" aria-hidden focusable="false">
-      {ganDung ? <circle r="11.5" fill="none" stroke="#7a2016" strokeWidth="1.1" strokeDasharray="2.4 2" /> : null}
-      {nhanVat ? <circle r={ganDung ? 9.2 : 10.5} fill="none" stroke="#a8802f" strokeWidth="1.6" /> : null}
+      {ganDung ? <circle r="11.5" fill="none" stroke="#efe4cc" strokeWidth="1.1" strokeDasharray="2.4 2" /> : null}
+      {nhanVat ? <circle r={ganDung ? 9.2 : 10.5} fill="none" stroke="#e6c88a" strokeWidth="1.7" /> : null}
       {loai === "kinh-do" ? (
         <>
           <rect x="-6" y="-6" width="12" height="12" fill="#f6eedd" stroke="#9b2c1f" strokeWidth="2" />
@@ -554,26 +561,6 @@ function KyHieu({ loai, ganDung, nhanVat }: { loai: LoaiDiem; ganDung: boolean; 
   );
 }
 
-/** Ô phụ quần đảo Trường Sa (khung cả nước). */
-function OTruongSa({ rect }: { rect: Rect }) {
-  const [x0, y0, x1, y1] = boxKm(P, O_TRUONG_SA);
-  const w = rect[2] - rect[0];
-  const r = (2 * (x1 - x0)) / w;
-  return (
-    <div className="ban-do-o-phu" style={{ left: rect[0], top: rect[1], width: w, height: rect[3] - rect[1] }}>
-      <svg viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} preserveAspectRatio="xMidYMid slice" aria-hidden focusable="false">
-        <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={MAU.bien} />
-        <g fill={MAU.dao}>
-          {nen.truongSa.map(([x, y, rr], k) => (
-            <circle key={k} cx={x} cy={y} r={Math.max(rr, r)} />
-          ))}
-        </g>
-      </svg>
-      <span className="ban-do-o-phu-ten">Quần đảo Trường Sa</span>
-    </div>
-  );
-}
-
 /** Khung ô định vị: cả nước và hai quần đảo. */
 const DINH_VI: [number, number, number, number] = [102.1, 7.2, 116.4, 23.45];
 const [dvx0, dvy0, dvx1, dvy1] = boxKm(P, DINH_VI);
@@ -587,8 +574,8 @@ function ODinhVi({ rect, view, aspect }: { rect: Rect; view: Cam; aspect: number
   return (
     <div className="ban-do-o-phu ban-do-dinh-vi" style={{ left: rect[0], top: rect[1], width: w, height: rect[3] - rect[1] }} aria-hidden>
       <svg viewBox={`${dvx0} ${dvy0} ${dvx1 - dvx0} ${dvy1 - dvy0}`} preserveAspectRatio="xMidYMid meet" focusable="false">
-        <rect x={dvx0} y={dvy0} width={dvx1 - dvx0} height={dvy1 - dvy0} fill={MAU.bien} />
-        <path d={nen.vn} fill={MAU.dat1} stroke={MAU.bo} strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
+        <rect x={dvx0} y={dvy0} width={dvx1 - dvx0} height={dvy1 - dvy0} fill={MAU.then} />
+        <path d={nen.vn} fill={MAU.dat} stroke={MAU.bo} strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
         <g fill={MAU.dao}>
           {[...nen.hoangSa, ...nen.truongSa].map(([x, y], k) => (
             <circle key={k} cx={x} cy={y} r={r} />
@@ -600,7 +587,7 @@ function ODinhVi({ rect, view, aspect }: { rect: Rect; view: Cam; aspect: number
           width={v[2] - v[0]}
           height={v[3] - v[1]}
           fill="none"
-          stroke="#9b2c1f"
+          stroke="#e6c88a"
           strokeWidth="1.5"
           vectorEffect="non-scaling-stroke"
         />
