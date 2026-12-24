@@ -10,7 +10,7 @@ import { HOME_PANELS, HOME_TEXT } from "@/lib/ui/homeCopy";
 
 export default function HomePage() {
   return (
-    <main className="on-then relative flex min-h-dvh flex-col text-cream">
+    <main className="on-then relative flex overflow-clip min-h-dvh flex-col text-cream">
       <div className="relative mx-auto grid w-full max-w-[1560px] flex-1 content-start gap-7 px-5 pt-7 pb-6 sm:px-8 sm:pt-12 lg:px-12 lg:py-12 xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] xl:content-center xl:gap-14 xl:py-10 2xl:grid-cols-[minmax(0,6fr)_minmax(0,8fr)] 2xl:px-20">
         <header className="home-text xl:-mt-[4vh]">
           <div className="flex items-center gap-3 sm:gap-5 xl:flex-col xl:items-start xl:gap-4">

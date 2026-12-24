@@ -711,7 +711,6 @@ html[data-co-chu="rat-lon"] .loi-thoai {
   /* min-width 0: dải mốc 10 mục cuộn trong khung, không đẩy rộng cột lưới của trang. */
   min-width: 0;
   min-height: 0;
-  --halo: #15100c;
 }
 /* Màn rộng: bản đồ phủ lên ô chữ giới thiệu. Chữ mờ đi 0,5 s; bản đồ hiện lên từ 0,3 s tới 1,0 s. */
 @media (min-width: 1280px) {
@@ -746,6 +745,7 @@ html[data-co-chu="rat-lon"] .loi-thoai {
 
 /* Bản đồ là nền trang: không khung, không tấm giấy; chữ và nút nổi thẳng trên nền sơn then. */
 .ban-do {
+  --halo: #15100c;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -758,11 +758,6 @@ html[data-co-chu="rat-lon"] .loi-thoai {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-}
-.ban-do-logo {
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: none;
 }
 /* Các bản của mọi thời kỳ chồng một ô: ô luôn cao bằng bản dài nhất, đổi thời kỳ không xô bản đồ. */
 .ban-do-chong {
@@ -785,7 +780,9 @@ html[data-co-chu="rat-lon"] .loi-thoai {
 .ban-do-tomtat,
 .ban-do-nut-chu,
 .ban-do-moc-ten,
-.ban-do-chu-giai {
+.ban-do-chu-giai,
+main:has(.home-map) footer {
+  --halo: #15100c;
   text-shadow:
     0 0 3px var(--halo),
     0 0 8px var(--halo),
@@ -796,22 +793,25 @@ html[data-co-chu="rat-lon"] .loi-thoai {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* Lớp cảnh trải ra ngoài vùng đặt điểm (left/top/right/bottom âm do BanDo đo). Lót sơn then để trống đồng chỉ còn thấp
-   thoáng phía sau; mép tan dần để chữ và chân trang đọc rõ. */
+/* Lớp cảnh phủ kín nền trang (left/top/right/bottom âm do BanDo đo), nằm dưới mọi thứ. Lót sơn then để trống đồng chỉ
+   còn thấp thoáng ở chỗ biển. */
 .ban-do-canh {
   position: absolute;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: rgba(21, 16, 12, 0.8);
-  /* --day: khoảng từ đáy vùng điểm tới đáy lớp cảnh. Nền tan hết ở đáy vùng điểm: nét bờ biển, biên giới không được chạy sau chữ của hàng nút và dải mốc. */
-  mask-image: linear-gradient(180deg, transparent, #000 9%, #000 calc(100% - var(--day, 0px) - 56px), transparent calc(100% - var(--day, 0px) + 4px));
+  background: rgba(21, 16, 12, 0.84);
 }
-@media (min-width: 1280px) {
+/* Màn hẹp: bản đồ bắt đầu ngay dưới các thẻ nên mép trên tan vào nền trang. */
+@media (max-width: 1279.98px) {
   .ban-do-canh {
-    mask-image: linear-gradient(180deg, #000 calc(100% - var(--day, 0px) - 56px), transparent calc(100% - var(--day, 0px) + 4px));
+    mask-image: linear-gradient(180deg, transparent, #000 7rem);
   }
+}
+.ban-do-lop {
+  position: absolute;
+  inset: 0;
 }
 .ban-do-nen {
   position: absolute;

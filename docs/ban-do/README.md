@@ -21,14 +21,15 @@ Nền là hình nước Việt Nam ngày nay, cố định, không đổi theo t
 - Từ dữ liệu nguồn chỉ giữ hình (tọa độ). Mọi tên, mã, thuộc tính đi kèm đều bỏ khi dựng nền, nên trong file nền trên web không có tên gọi nước ngoài nào. Test quét file nền và dữ liệu thời kỳ để chắc chắn.
 - Khi tải lớp `admin_0_countries_vnm`, script kiểm lại: Hoàng Sa và Trường Sa phải nằm trong hình Việt Nam hoặc được vẽ riêng như lớp của Việt Nam; không có đường nào khác ngoài bờ biển Việt Nam quanh hai quần đảo. Nếu lớp quan điểm Việt Nam không có hoặc không đạt, script dừng và báo, không tự lấy lớp khác.
 - Trên biển không vẽ đường ranh giới, vùng đặc quyền kinh tế hay bất kỳ đường nào. Không có đường chín đoạn.
-- `scripts/ban-do/dung-nen.mjs` chạy một lần khi soạn, như `scripts/sa-ban/dung-nen.mjs`: lấy dữ liệu (đệm ở `.cache/ban-do/`), chiếu phẳng quanh [106° Đ, 16° B], giản lược nét (Douglas–Peucker), tách bờ biển với biên giới trên bộ theo đỉnh chung giữa các nước, rải nét núi theo độ cao với seed cố định, ghi ra `src/lib/banDo/nen.json` (khoảng 52 KB sau gzip). Chạy lại với cùng dữ liệu cho cùng file. Không chạy lúc build hay lúc người dùng xem.
+- `scripts/ban-do/dung-nen.mjs` chạy một lần khi soạn, như `scripts/sa-ban/dung-nen.mjs`: lấy dữ liệu (đệm ở `.cache/ban-do/`), chiếu phẳng quanh [106° Đ, 16° B], giản lược nét (Douglas–Peucker), tách bờ biển với biên giới trên bộ theo đỉnh chung giữa các nước, rải nét núi theo độ cao với seed cố định, ghi ra `src/lib/banDo/nen.json` (khoảng 76 KB sau gzip; cả gói bản đồ khoảng 95 KB). Chạy lại với cùng dữ liệu cho cùng file. Không chạy lúc build hay lúc người dùng xem.
 - `scripts/ban-do/tu-tai-lieu.mjs` sinh `src/lib/banDo/thoiKy.ts` từ `thoi-ky.md`; test đọc tài liệu bằng bộ đọc riêng để bắt chỗ sửa tay một bên.
 - Trên web chỉ có canvas và SVG tự vẽ; không thư viện bản đồ, không bản đồ dạng ô, không ảnh vệ tinh, không gọi dịch vụ ngoài.
 - Chú giải ghi: "Nền là lãnh thổ Việt Nam ngày nay, không phải cương vực thời ấy. Vòng nét đứt: vị trí gần đúng. Dữ liệu nền: Natural Earth (công vực); độ cao: AWS Terrain Tiles."
 
 ## Cách vẽ: bản đồ là nền trang
 
-- Không có khung hay tấm giấy. Lớp cảnh trải hết trang (màn từ 1280 px) và nằm dưới các thẻ nhân vật; tên thời kỳ, điểm, nút nổi thẳng trên nền. Phía dưới vùng điểm nền tan hết để nút, chú giải và chân trang đọc rõ. Mặt trống đồng vẫn thấp thoáng phía sau.
+- Không có khung hay tấm giấy. Lớp cảnh phủ kín nền trang (từ 24/12/2026: tới tận chân trang), nằm dưới các thẻ nhân vật; tên thời kỳ, điểm, nút nổi thẳng trên nền. Sau mỗi khối chữ, nền dịu xuống theo hình bầu dục mềm để đọc rõ. Mặt trống đồng thấp thoáng ở chỗ biển. Logo chỉ có ở thanh trên cùng.
+- Vùng xa (78°–158° Đ, 14° N–45° B, ngoài vùng vẽ kỹ): chỉ hình đất, nét bờ và núi, giản lược mạnh, để khung cả nước phủ kín màn rộng. Không tên, không biên giới; bỏ bãi Scarborough và đảo Đông Sa.
 - Màu lấy từ bảng màu sơn mài của trang: biển là chính nền sơn then, ven bờ ánh gỉ đồng; đất nâu sơn mài; bờ biển Việt Nam và sống núi nét vàng quỳ; đất nước bạn chìm hẳn xuống; biên giới trên bộ của Việt Nam nét đứt; không kẻ biên giới giữa các nước bạn.
 - Núi: mỗi ngọn là nét bút lông có mặt khuất bên phải, vài nét rìu bổ, chân núi tan vào đất; ngọn gần che ngọn xa. Hai mức: "xa" (ngọn to, thưa) cho khung cả nước, "gần" cho khung vùng.
 - `src/components/banDo/lopNen.ts` vẽ bằng canvas, mỗi khung nhìn một lần. Lúc lia chỉ dời tấm đã vẽ bằng CSS transform; tới nơi thì tấm nét hiện dần lên trên. (Bản SVG thử trước đó bị vẽ lại liên tục, chỉ được 11–35 hình/giây ở 1920×1080; bản canvas được 50–61, đo trên Intel UHD 630.)
@@ -45,7 +46,7 @@ Không ghi tên nước láng giềng, tên vịnh hay tên vùng biển nào kh
 
 ## Khung nhìn
 
-- **Toàn quốc:** đất liền từ Hà Giang tới Cà Mau, quần đảo Hoàng Sa và quần đảo Trường Sa đều nằm trong khung chính, đúng vị trí thật. Khung nào (kể cả lúc đang lia) thấy trọn đất nước thì luôn có tên hai quần đảo và chữ "Biển Đông". Khung vùng thấy quần đảo nào thì ghi tên quần đảo ấy.
+- **Toàn quốc:** đất liền từ Hà Giang tới Cà Mau, quần đảo Hoàng Sa và quần đảo Trường Sa đều nằm trong khung chính, đúng vị trí thật. Khung nào (kể cả lúc đang lia) thấy trọn đất nước thì luôn có tên hai quần đảo và chữ "Biển Đông". Khung vùng thấy quần đảo nào trên nền trang thì ghi tên quần đảo ấy; quần đảo khuất hẳn sau thẻ nhân vật thì không ghi tên.
 - **Vùng:** thời kỳ có điểm dồn ở miền Bắc thì khung nhìn phóng vào vùng ấy (ghi trong từng thời kỳ). Khung vùng không hiện trọn hình đất nước nên không bắt buộc có hai quần đảo; góc dưới trái có ô định vị nhỏ (hình cả nước kèm hai quần đảo, ô chữ nhật đánh dấu vùng đang xem).
 - **Màn hẹp hơn 1280 px** (điện thoại, máy tính bảng): bản đồ nằm dưới bốn thẻ nhân vật, chữ giới thiệu giữ nguyên, nên thẻ nhân vật đầu tiên vẫn lọt màn hình đầu; gói bản đồ chỉ nạp khi bản đồ vào màn hình.
 - **Khung đầu tiên** khi bản đồ hiện ra là khung toàn quốc (có đủ hai quần đảo, Biển Đông), giữ một nhịp rồi mới lia vào thời kỳ đầu. Khung kết "Việt Nam ngày nay" cũng là khung toàn quốc.

@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { camOf, lerpCam, project, thayCaNuoc, toScreen, transformFor, viewRect } from "@/lib/banDo/camera";
+import { camOf, lerpCam, mucCaNuoc, project, toScreen, transformFor, viewRect } from "@/lib/banDo/camera";
 import { THOI_KY_HIEN } from "@/lib/banDo/hien";
-import { HIT, MARK, NAME_H, SUB_H, chuBienDao, layoutMap, overlaps, type Rect } from "@/lib/banDo/layout";
+import { HIT, MARK, NAME_H, SUB_H, chuBienDao, layoutMap, overlaps, thayDao, type Rect } from "@/lib/banDo/layout";
 import nenJson from "@/lib/banDo/nen.json";
 import { BANDO_SCRIPT, DUNG_MS, GIU_CHU_MS } from "@/lib/banDo/phien";
 import { chaikin } from "@/lib/banDo/smooth";
@@ -25,6 +25,20 @@ const NHAN_VAT: Record<string, string> = {
   "Nguyễn Trãi": "nguyen-trai",
   "Quang Trung": "quang-trung",
 };
+
+/**
+ * Đo trong trình duyệt: vùng đặt điểm W×H, khung cả trang tính từ góc vùng ấy, và ô thẻ nhân vật (chỉ màn rộng che nền
+ * cạnh bản đồ).
+ */
+const SIZES: [name: string, W: number, H: number, trang: Rect, the: Rect | null][] = [
+  ["360×740", 320, 342, [-20, -208, 340, 694], null],
+  ["390×844", 350, 363, [-20, -187, 370, 697], null],
+  ["768×1024", 689, 560, [-32, -148, 721, 814], null],
+  ["1280×720", 428, 312, [-48, -173, 1217, 510], [484, -133, 1169, 384]],
+  ["1903×877", 576, 462, [-251, -164, 1652, 657], [632, -104, 1400, 510]],
+  ["1920×1080", 576, 508, [-260, -243, 1660, 781], [632, -94, 1400, 546]],
+  ["2560×1440", 576, 544, [-580, -405, 1980, 979], [632, -76, 1400, 564]],
+];
 
 /** Bộ đọc tài liệu riêng của test (không dùng lại script sinh dữ liệu), để bắt chỗ sửa tay một bên. */
 function readDoc() {
@@ -205,21 +219,35 @@ describe("chủ quyền và tên gọi", () => {
     }
   });
 
-  it("khung cả nước chứa trọn đất liền, quần đảo Hoàng Sa và quần đảo Trường Sa", () => {
-    for (const aspect of [296 / 296, 326 / 339, 552 / 405, 700 / 520]) {
-      const r = viewRect(camOf(P, "toan-quoc", aspect), aspect);
+  it("khung cả nước: đất liền, quần đảo Hoàng Sa và quần đảo Trường Sa hiện trọn trên nền trang", () => {
+    for (const [name, W, H, trang] of SIZES) {
+      const cam = camOf(P, "toan-quoc", W / H);
+      const sees = ([x, y]: [number, number]) => x > trang[0] && x < trang[2] && y > trang[1] && y < trang[3];
       for (const ll of [
         [102.14, 22.4],
         [105.3, 23.39],
         [104.7, 8.56],
         [109.46, 12.9],
-        [112.75, 16.67],
-        [111.2, 15.78],
-      ] as [number, number][]) {
-        const [x, y] = project(P, ll);
-        expect(x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3], `${aspect} ${ll}`).toBe(true);
+      ] as [number, number][])
+        expect(sees(toScreen(cam, W, H, project(P, ll))), `${name} ${ll}`).toBe(true);
+      // Hai quần đảo nằm trong chính vùng đặt điểm, không khuất sau thẻ hay chữ.
+      for (const [x, y] of [...nen.hoangSa, ...nen.truongSa]) {
+        const [sx, sy] = toScreen(cam, W, H, [x, y]);
+        expect(sx > 0 && sx < W && sy > 0 && sy < H, name).toBe(true);
       }
-      for (const [x, y] of [...nen.hoangSa, ...nen.truongSa]) expect(x > r[0] && x < r[2] && y > r[1] && y < r[3]).toBe(true);
+    }
+  });
+
+  it("vùng xa chỉ là hình đất và nét bờ nằm ngoài vùng vẽ kỹ; không có đảo Đông Sa, bãi Scarborough", () => {
+    const [x0, y0, x1, y1] = nen.ky;
+    const pts = (d: string) => [...d.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    for (const [x, y] of pts(nen.boXa)) expect(x > x0 + 130 && x < x1 - 130 && y > y0 + 130 && y < y1 - 130, `${x} ${y}`).toBe(false);
+    for (const ll of [
+      [116.72, 20.7],
+      [117.75, 15.15],
+    ] as [number, number][]) {
+      const [x, y] = project(P, ll);
+      expect(pts(nen.xa + nen.boXa).some((q) => Math.hypot(q[0] - x, q[1] - y) < 60)).toBe(false);
     }
   });
 });
@@ -268,17 +296,8 @@ describe("vị trí điểm", () => {
 /** Bề rộng chữ ước lượng: Hina Mincho khoảng 0,5 em mỗi ký tự, Literata 0,56. */
 const measure = (text: string, kind: "name" | "sub" | "fixed") => text.length * (kind === "name" ? 16 * 0.5 : kind === "sub" ? 12.5 * 0.56 : 14 * 0.5) + 2;
 
-/** Cỡ vùng vẽ đo trong trình duyệt: điện thoại 360×740 và 390×844, màn 1280 và 1920. */
-const SIZES: [string, number, number][] = [
-  ["360×740", 320, 342],
-  ["390×844", 350, 363],
-  ["1280×720", 434, 312],
-  ["768×1024", 704, 500],
-  ["1920×1080", 576, 508],
-];
-
 describe("bố cục điểm và chữ", () => {
-  for (const [name, W, H] of SIZES)
+  for (const [name, W, H, trang, the] of SIZES)
     it(`${name}: nút bấm có ô 44 px riêng, tên không tràn khung, không đè nhau; chữ chủ quyền luôn hiện`, () => {
       for (const t of THOI_KY) {
         const cam = camOf(P, t.khung, W / H);
@@ -286,13 +305,14 @@ describe("bố cục điểm và chữ", () => {
           const [x, y] = toScreen(cam, W, H, project(P, d.toaDo));
           return { id: d.id, x, y, name: d.ten, sub: d.nam };
         });
-        const toan = thayCaNuoc(P, cam, W / H);
+        const toan = mucCaNuoc(P, cam, W / H);
         expect(toan, `${name} ${t.id}`).toBe(t.khung === "toan-quoc");
-        const fixed = chuBienDao(P, cam, W, H, toan);
+        const fixed = chuBienDao(P, cam, W, H, toan, trang, (id) => thayDao(id === "hoang-sa" ? nen.hoangSa : nen.truongSa, cam, W, H, trang, the));
         // Khung vùng có ô định vị ở góc dưới trái; khung cả nước không có ô nào.
         const locW = Math.round(Math.min(W * 0.2, 96));
         const loc: Rect = [0, H - 8 - Math.round(locW * 1.183), locW, H - 8];
-        const out = layoutMap(pts, fixed, W, H, toan ? [] : [loc], measure);
+        const the_ = the ? [the] : [];
+        const out = layoutMap(pts, fixed, W, H, toan ? the_ : [loc, ...the_], measure, trang);
         const where = `${name} ${t.id}`;
         // Ô bấm trong khung, không chồng nhau.
         for (const [i, a] of out.points.entries()) {
@@ -313,16 +333,20 @@ describe("bố cục điểm và chữ", () => {
           if (!toan) expect(overlaps(l.r, loc), `${where} ${l.id} đè ô định vị`).toBe(false);
         }
         for (const f of out.fixed) {
-          expect(f.rect[0] >= 0 && f.rect[2] <= W && f.rect[1] >= 0 && f.rect[3] <= H, `${where} ${f.id} tràn`).toBe(true);
+          expect(f.rect[0] >= trang[0] && f.rect[2] <= trang[2] && f.rect[1] >= trang[1] && f.rect[3] <= trang[3], `${where} ${f.id} tràn`).toBe(true);
+          if (the) expect(overlaps(f.rect, the), `${where} ${f.id} sau thẻ`).toBe(false);
           if (!toan) expect(overlaps(f.rect, loc), `${where} ${f.id} đè ô định vị`).toBe(false);
         }
-        // Thấy quần đảo Hoàng Sa trong khung thì phải có tên.
-        const [hx, hy] = toScreen(cam, W, H, project(P, [112.0, 16.45]));
-        if (hx > 0 && hx < W && hy > 0 && hy < H) expect(out.fixed.some((f) => f.id === "hoang-sa"), where).toBe(true);
+        // Trên nền trang còn thấy quần đảo nào (không khuất sau thẻ) thì phải có tên quần đảo ấy; khuất hẳn thì không ghi tên lơ lửng.
+        for (const [id, dao] of [
+          ["hoang-sa", nen.hoangSa],
+          ["truong-sa", nen.truongSa],
+        ] as const) {
+          expect(out.fixed.some((f) => f.id === id), `${where} tên ${id}`).toBe(toan || thayDao(dao, cam, W, H, trang, the));
+        }
         if (toan) {
           expect(out.fixed.map((f) => f.id).sort(), where).toEqual(["bien-dong", "hoang-sa", "truong-sa"]);
           for (const f of out.fixed) {
-            expect(f.rect[0] >= 0 && f.rect[2] <= W && f.rect[1] >= 0 && f.rect[3] <= H, `${where} ${f.id} tràn`).toBe(true);
             for (const g of out.fixed) if (g.id !== f.id) expect(overlaps(f.rect, g.rect), `${where} ${f.id}/${g.id}`).toBe(false);
             for (const m of marks) expect(overlaps(f.rect, m.r), `${where} ${f.id} đè ${m.id}`).toBe(false);
           }

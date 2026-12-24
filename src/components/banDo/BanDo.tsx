@@ -7,15 +7,15 @@ import {
   camOf,
   flyMs,
   lerpCam,
+  mucCaNuoc,
   project,
-  thayCaNuoc,
   toScreen,
   viewRect,
   type Cam,
   type Le,
 } from "@/lib/banDo/camera";
 import { THOI_KY_HIEN } from "@/lib/banDo/hien";
-import { HIT, chuBienDao, layoutMap, separate, type LayoutOut, type Rect } from "@/lib/banDo/layout";
+import { HIT, chuBienDao, layoutMap, separate, thayDao, type LayoutOut, type Rect } from "@/lib/banDo/layout";
 import nenJson from "@/lib/banDo/nen.json";
 import { DUNG_MS, MO_MAN_MS } from "@/lib/banDo/phien";
 import type { DiemBanDo, LoaiDiem, NenBanDo, ThoiKy } from "@/lib/banDo/types";
@@ -82,6 +82,18 @@ function makeMeasure() {
 /** Dòng phụ dưới tên điểm: năm, bỏ nếu tên đã có năm (vd "Sông Bạch Đằng, 938"). */
 export const phu = (d: DiemBanDo) => (d.ten.includes(d.nam) ? "" : d.nam);
 
+interface Khuon {
+  W: number;
+  H: number;
+  le: Le;
+  /** Thẻ nhân vật và các khối chữ của trang (tính từ góc vùng đặt điểm): tên biển, đảo không đặt lên đó. */
+  chan: Rect[];
+  /** Dãy thẻ nhân vật. */
+  the: Rect | null;
+  /** Mặt nạ làm nền dịu xuống sau các khối chữ. */
+  diu: string;
+}
+
 /** Vị trí trong trang theo bố cục (không tính transform của hiệu ứng chuyển trang). */
 function viTri(el: HTMLElement): [number, number] {
   let x = 0;
@@ -109,7 +121,7 @@ export function BanDo({ shown }: BanDoProps) {
   const [focusMap, setFocusMap] = useState(false);
   const [touchMap, setTouchMap] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [size, setSize] = useState<{ W: number; H: number; le: Le } | null>(null);
+  const [size, setSize] = useState<Khuon | null>(null);
   const [live, setLive] = useState<Cam | null>(null);
   const [flying, setFlying] = useState(false);
   const [moMan, setMoMan] = useState(false);
@@ -134,7 +146,7 @@ export function BanDo({ shown }: BanDoProps) {
   const tk = LIST[idx];
 
   // Cỡ vùng đặt điểm, và lề nền trải ra quanh nó: màn rộng thì nền phủ hết trang (nằm dưới các thẻ), màn hẹp thì
-  // phủ hết bề ngang màn hình trong phần của bản đồ.
+  // phủ hết bề ngang từ phần của bản đồ tới cuối trang.
   useEffect(() => {
     const el = areaRef.current;
     const page = el?.closest("main");
@@ -146,14 +158,34 @@ export function BanDo({ shown }: BanDoProps) {
       const W = el.offsetWidth;
       const H = el.offsetHeight;
       if (!W || !H) return;
-      const host = xl.matches ? page : box;
-      const [px] = viTri(page);
-      const [, hy] = viTri(host);
-      // Bớt 1 px ở phải và dưới: vị trí làm tròn có thể dôi ra, làm trang mọc thanh cuộn.
-      const le = { l: x - px, t: y - hy, r: px + page.offsetWidth - x - W - 1, b: hy + host.offsetHeight - y - H - 1 };
-      setSize((s) =>
-        s && s.W === W && s.H === H && s.le.l === le.l && s.le.t === le.t && s.le.r === le.r && s.le.b === le.b ? s : { W, H, le },
-      );
+      const [px, py] = viTri(page);
+      const [, hy] = viTri(xl.matches ? page : box);
+      // Dôi 1 px mỗi phía cho khỏi hở mép do làm tròn; <main> cắt phần dôi nên trang không mọc thanh cuộn.
+      const le = { l: x - px + 1, t: y - hy + 1, r: px + page.offsetWidth - x - W + 1, b: py + page.offsetHeight - y - H + 1 };
+      const khoi = (es: Iterable<Element>): Rect => {
+        const r: Rect = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const e of es as Iterable<HTMLElement>) {
+          const [ex, ey] = viTri(e);
+          r[0] = Math.min(r[0], ex - x);
+          r[1] = Math.min(r[1], ey - y);
+          r[2] = Math.max(r[2], ex - x + e.offsetWidth);
+          r[3] = Math.max(r[3], ey - y + e.offsetHeight);
+        }
+        return r;
+      };
+      const dau = khoi(box.querySelectorAll(".ban-do-dau, .ban-do-tomtat"));
+      const nut = khoi(box.querySelectorAll(".ban-do-dieu-khien, .ban-do-chu-giai"));
+      const chanTrang = [...page.querySelectorAll("footer > div > *")].map((e) => khoi([e]));
+      const dayThe = page.querySelector("nav.screen-fold");
+      const the = dayThe ? khoi([dayThe]) : null;
+      const chan = [dau, nut, ...chanTrang, ...(the ? [the] : [])].filter((r) => r[2] > r[0]);
+      // Sau khối chữ, nền dịu xuống theo hình bầu dục mềm: nét bờ biển, biên giới không lấn át chữ.
+      const bau = ([a, b, c, d]: Rect, dam: number) =>
+        `radial-gradient(ellipse ${Math.round((c - a) * 0.66 + 50)}px ${Math.round((d - b) * 0.75 + 46)}px at ` +
+        `${Math.round((a + c) / 2 + le.l)}px ${Math.round((b + d) / 2 + le.t)}px, rgba(0,0,0,${dam}) 62%, #000)`;
+      const diu = [bau(dau, 0.5), bau(nut, 0.2), ...chanTrang.filter((r) => r[2] - r[0] > 80).map((r) => bau(r, 0.25))].join(", ");
+      const moi: Khuon = { W, H, le, chan, the, diu };
+      setSize((s) => (s && JSON.stringify(s) === JSON.stringify(moi) ? s : moi));
     };
     const ro = new ResizeObserver(measure);
     for (const e of [el, page, box]) ro.observe(e);
@@ -173,7 +205,7 @@ export function BanDo({ shown }: BanDoProps) {
 
   const aspect = size ? size.W / size.H : 1;
   const target = useMemo(() => (size ? camOf(P, moMan ? tk.khung : "toan-quoc", aspect) : null), [size, moMan, tk, aspect]);
-  const caNuoc = live ? thayCaNuoc(P, live, aspect) : true;
+  const caNuoc = live ? mucCaNuoc(P, live, aspect) : true;
 
   // Lớp nền (canvas): dựng một lần, đổi cỡ thì vẽ lại.
   useLayoutEffect(() => {
@@ -345,20 +377,23 @@ export function BanDo({ shown }: BanDoProps) {
       return { id: d.id, x, y, name: d.ten, sub: phu(d) };
     });
     measureRef.current ??= makeMeasure();
-    const fixed = chuBienDao(P, live, W, H, caNuoc);
-    const blocked: Rect[] = caNuoc ? [] : [locRect];
+    const le = size!.le;
+    const trang: Rect = [-le.l, -le.t, W + le.r, H + le.b];
+    const the = size!.the;
+    const fixed = chuBienDao(P, live, W, H, caNuoc, trang, (id) => thayDao(id === "hoang-sa" ? nen.hoangSa : nen.truongSa, live, W, H, trang, the));
+    const blocked: Rect[] = caNuoc ? size!.chan : [locRect, ...size!.chan];
     if (flying) {
       // Đang lia: dời nút theo bản đồ, chưa đặt tên điểm; còn thấy trọn đất nước thì tên biển, đảo vẫn hiện.
       const sep = separate(pts, W, H);
       return {
         points: pts.map((p, i) => ({ id: p.id, x: p.x, y: p.y, bx: sep[i].bx, by: sep[i].by, leader: false, label: null })),
-        fixed: layoutMap([], fixed, W, H, blocked, measureRef.current).fixed,
+        fixed: layoutMap([], fixed, W, H, blocked, measureRef.current, trang).fixed,
       };
     }
-    return layoutMap(pts, fixed, W, H, blocked, measureRef.current);
+    return layoutMap(pts, fixed, W, H, blocked, measureRef.current, trang);
     // locRect suy từ W, H
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, W, H, diem, flying, caNuoc, moMan]);
+  }, [live, size, diem, flying, caNuoc, moMan]);
 
   const open = openId ? diem.find((d) => d.id === openId) ?? null : null;
 
@@ -373,7 +408,6 @@ export function BanDo({ shown }: BanDoProps) {
   return (
     <div className="ban-do" data-shown={shown ? "" : undefined}>
       <header className="ban-do-dau">
-        <img src="/nhan-dien/logo-nho.webp" alt="" width={224} height={224} className="ban-do-logo" />
         <div className="min-w-0 flex-1">
           {/* Mọi thời kỳ chồng cùng một ô lưới, chỉ hiện thời kỳ đang xem: ô cao bằng tên dài nhất, không xô bản đồ. */}
           <div className="ban-do-chong">
@@ -409,16 +443,13 @@ export function BanDo({ shown }: BanDoProps) {
       >
         {/* Bản đồ là nền của trang: trải ra ngoài vùng đặt điểm, nằm dưới mọi thứ khác. */}
         <div
-          ref={canhRef}
           className="ban-do-canh"
           role="img"
           aria-label={`Bản đồ Việt Nam ngày nay, thời kỳ ${tk.ten}`}
-          style={
-            size
-              ? ({ left: -size.le.l, top: -size.le.t, right: -size.le.r, bottom: -size.le.b, "--day": `${size.le.b}px` } as React.CSSProperties)
-              : { display: "none" }
-          }
-        />
+          style={size ? { left: -size.le.l, top: -size.le.t, right: -size.le.r, bottom: -size.le.b } : { display: "none" }}
+        >
+          <div ref={canhRef} className="ban-do-lop" style={size ? { maskImage: size.diu, maskComposite: "intersect" } : undefined} />
+        </div>
 
         {layout ? (
           <>

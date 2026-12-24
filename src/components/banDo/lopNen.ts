@@ -16,6 +16,8 @@ export const MAU = {
   quang: "#3f7a70",
   dat: "#38271a",
   datBan: "#2a1d13",
+  /** Đất vùng xa: đúng bằng datBan sau khi phủ lớp sơn then 0,45, để không lộ ranh giới với vùng vẽ kỹ. */
+  datXa: "#211710",
   bo: "#e6c88a",
   song: "#6d9f95",
   bienGioi: "#d9b673",
@@ -39,6 +41,9 @@ const pointsOf = (d: string): Pt[][] =>
 function chuanBi(nen: NenBanDo) {
   return {
     ban: new Path2D(nen.ban),
+    // Vùng xa giản lược mạnh nên bo tròn góc cho mềm.
+    xa: new Path2D(chaikin(nen.xa)),
+    boXa: new Path2D(chaikin(nen.boXa)),
     vn: new Path2D(nen.vn),
     boBan: new Path2D(nen.boBan),
     boVn: new Path2D(nen.boVn),
@@ -62,6 +67,7 @@ export class LopNen {
   private H = 0;
   private le: Le = { l: 0, t: 0, r: 0, b: 0 };
   private p: ReturnType<typeof chuanBi>;
+  private anh = document.createElement("canvas");
 
   constructor(
     host: HTMLElement,
@@ -179,7 +185,44 @@ export class LopNen {
     };
 
     const hep = Math.min(1, Math.max(0.55, W / 560));
-    for (const a of ANH_NUOC) stroke(p.bo, MAU.quang, a * hep, 0.066);
+    // Ánh nước: vẽ ở một phần tư độ phân giải rồi phóng lên, vừa nhanh vừa mềm như màu loang.
+    const thu = 0.25;
+    const a = this.anh;
+    a.width = Math.ceil(w * thu);
+    a.height = Math.ceil(h * thu);
+    const actx = a.getContext("2d");
+    if (actx) {
+      actx.setTransform(k * thu, 0, 0, k * thu, -x0 * k * thu, -y0 * k * thu);
+      actx.lineJoin = actx.lineCap = "round";
+      actx.strokeStyle = MAU.quang;
+      actx.globalAlpha = 0.066;
+      for (const width of ANH_NUOC) {
+        actx.lineWidth = width * hep * px;
+        actx.stroke(p.bo);
+        actx.stroke(p.boXa);
+      }
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(a, x0, y0, a.width / thu / k, a.height / thu / k);
+    }
+
+    // Vùng xa (nét thô) chỉ vẽ ngoài vùng vẽ kỹ, để nền phủ kín trang khi nhìn cả nước.
+    const [kx0, ky0, kx1, ky1] = nen.ky;
+    const ngoai = x0 < kx0 || y0 < ky0 || x0 + w / k > kx1 || y0 + h / k > ky1;
+    if (ngoai) {
+      const cat = new Path2D();
+      cat.rect(x0, y0, w / k, h / k);
+      cat.rect(kx0, ky0, kx1 - kx0, ky1 - ky0);
+      ctx.save();
+      ctx.clip(cat, "evenodd");
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = MAU.datXa;
+      ctx.lineWidth = 18; // km: lấp khe giữa các nước, vì mỗi hình giản lược riêng
+      ctx.stroke(p.xa);
+      fill(p.xa, MAU.datXa);
+      stroke(p.boXa, MAU.bo, 0.8, 0.3);
+      ctx.restore();
+    }
     fill(p.ban, MAU.datBan);
     fill(p.vn, MAU.dat);
     [1.8, 1.25, 0.9].forEach((width, i) => stroke(p.song[i], MAU.song, width, i === 2 ? 0.8 : 1));
@@ -199,38 +242,41 @@ export class LopNen {
         if (closed) ctx.closePath();
       }
     };
-    const data = cam.w < NUI_GAN_DUOI_KM ? nen.nuiGan : nen.nuiXa;
-    ctx.globalAlpha = 1;
-    for (let i = 0; i < data.length; i += 6) {
-      const x = data[i];
-      const y = data[i + 1];
-      const sx = data[i + 2] / 2;
-      const sy = (data[i + 2] * data[i + 3]) / 100;
-      if (x + sx < x0 || x - sx > x0 + w / k || y < y0 || y - sy > y0 + h / k) continue;
-      const g = p.nui[data[i + 4] % p.nui.length];
-      ctx.setTransform(...M);
-      ctx.transform(sx, 0, 0, sy, x, y);
-      line(g.body, true);
-      ctx.fillStyle = data[i + 5] ? MAU.dat : MAU.datBan;
-      ctx.fill();
-      ctx.fillStyle = muc;
-      ctx.fill();
-      line(g.shade, true);
-      ctx.fillStyle = khuat;
-      ctx.fill();
-      // Đường đi đã ghi theo tỉ lệ ngọn núi; trả lại tỉ lệ bản đồ rồi mới kẻ để nét đều tay.
-      line(g.cuts, false);
-      ctx.setTransform(...M);
-      ctx.strokeStyle = "rgba(201,164,92,.28)";
-      ctx.lineWidth = 0.6 * px;
-      ctx.stroke();
-      ctx.transform(sx, 0, 0, sy, x, y);
-      line(g.ridge, false);
-      ctx.setTransform(...M);
-      ctx.strokeStyle = "rgba(210,173,102,.62)";
-      ctx.lineWidth = 0.9 * px;
-      ctx.stroke();
-    }
+    const veNui = (data: number[], alpha: number) => {
+      ctx.globalAlpha = alpha;
+      for (let i = 0; i < data.length; i += 6) {
+        const x = data[i];
+        const y = data[i + 1];
+        const sx = data[i + 2] / 2;
+        const sy = (data[i + 2] * data[i + 3]) / 100;
+        if (x + sx < x0 || x - sx > x0 + w / k || y < y0 || y - sy > y0 + h / k) continue;
+        const g = p.nui[data[i + 4] % p.nui.length];
+        ctx.setTransform(...M);
+        ctx.transform(sx, 0, 0, sy, x, y);
+        line(g.body, true);
+        ctx.fillStyle = data[i + 5] ? MAU.dat : MAU.datBan;
+        ctx.fill();
+        ctx.fillStyle = muc;
+        ctx.fill();
+        line(g.shade, true);
+        ctx.fillStyle = khuat;
+        ctx.fill();
+        // Đường đi đã ghi theo tỉ lệ ngọn núi; trả lại tỉ lệ bản đồ rồi mới kẻ để nét đều tay.
+        line(g.cuts, false);
+        ctx.setTransform(...M);
+        ctx.strokeStyle = "rgba(201,164,92,.28)";
+        ctx.lineWidth = 0.6 * px;
+        ctx.stroke();
+        ctx.transform(sx, 0, 0, sy, x, y);
+        line(g.ridge, false);
+        ctx.setTransform(...M);
+        ctx.strokeStyle = "rgba(210,173,102,.62)";
+        ctx.lineWidth = 0.9 * px;
+        ctx.stroke();
+      }
+    };
+    if (ngoai) veNui(nen.nuiNgoai, 0.5);
+    veNui(cam.w < NUI_GAN_DUOI_KM ? nen.nuiGan : nen.nuiXa, 1);
     ctx.setTransform(...M);
 
     // Đất nước bạn: phủ sơn then cho chìm xuống; không ghi tên, không kẻ biên giới giữa các nước bạn.

@@ -38,6 +38,11 @@ export interface ThoiKy {
 export interface NenBanDo {
   proj: { lon0: number; lat0: number; kx: number; ky: number };
   bounds: [number, number, number, number];
+  /** Vùng vẽ kỹ [x0, y0, x1, y1]; ngoài nó là vùng xa, nét thô, chỉ để phủ kín nền. */
+  ky: [number, number, number, number];
+  xa: string;
+  boXa: string;
+  nuiNgoai: number[];
   vn: string;
   ban: string;
   bienGioi: string;

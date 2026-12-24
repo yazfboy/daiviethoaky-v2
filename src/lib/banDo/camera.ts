@@ -15,8 +15,11 @@ export interface Cam {
   w: number;
 }
 
-/** Khung cả nước: đất liền, quần đảo Hoàng Sa và quần đảo Trường Sa, đúng vị trí thật. */
-export const TOAN_QUOC: [number, number, number, number] = [102.1, 6.9, 116.7, 23.45];
+/**
+ * Khung cả nước: đất liền, quần đảo Hoàng Sa và quần đảo Trường Sa, đúng vị trí thật. Mép trên để ở 21,7° B cho hình đất
+ * nước to hơn: nền trải ra ngoài vùng đặt điểm nên phần cực bắc vẫn hiện trọn, ở sau câu tóm tắt.
+ */
+export const TOAN_QUOC: [number, number, number, number] = [102.1, 7.5, 116.7, 21.7];
 /** Lề nền vẽ thêm quanh vùng xem (px): bản đồ là nền trang nên trải ra ngoài vùng đặt điểm. */
 export interface Le {
   l: number;
@@ -55,12 +58,8 @@ export function viewRect(c: Cam, aspect: number): [number, number, number, numbe
   return [c.cx - c.w / 2, c.cy - h / 2, c.cx + c.w / 2, c.cy + h / 2];
 }
 
-/** Khung nhìn đang thấy trọn đất liền và hai quần đảo: khi đó phải có tên hai quần đảo và Biển Đông. */
-export function thayCaNuoc(p: Proj, c: Cam, aspect: number): boolean {
-  const v = viewRect(c, aspect);
-  const [x0, y0, x1, y1] = boxKm(p, [102.14, 7.0, 116.5, 23.39]);
-  return v[0] <= x0 && v[1] <= y0 && v[2] >= x1 && v[3] >= y1;
-}
+/** Đang ở mức nhìn cả nước (kể cả lúc đang lia tới hoặc rời đi): luôn có tên hai quần đảo và Biển Đông. */
+export const mucCaNuoc = (p: Proj, c: Cam, aspect: number): boolean => c.w > camOf(p, "toan-quoc", aspect).w * 0.93;
 
 /** Khung a phủ kín khung b (a không hẹp hơn b), nên tấm nền vẽ theo a dùng được khi xem b. */
 export function thayRong(a: Cam, b: Cam, aspect: number): boolean {

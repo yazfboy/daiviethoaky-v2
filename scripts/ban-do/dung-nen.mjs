@@ -29,14 +29,23 @@ const NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/maste
 const TERRAIN = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
 
 /** Vùng dữ liệu [tây, nam, đông, bắc]. */
-const RANGE = [95.0, 4.0, 121.0, 26.5];
+const RANGE = [95.0, 1.5, 127.5, 26.5];
 /** Vùng vẽ: đủ rộng cho khung cả nước ở khung hình nằm ngang (lề hai bên là đất nước bạn và biển). */
-const PAINT = [95.5, 4.5, 120.5, 26.0];
+const PAINT = [95.5, 2.0, 127.0, 26.0];
+/**
+ * Vùng xa: để khung cả nước phủ kín màn hình rộng. Chỉ có hình đất, nét bờ và núi, vẽ rất thô, nằm ngoài PAINT; không
+ * có biên giới, không có tên.
+ */
+const FAR = [78.0, -14.0, 158.0, 45.0];
+const FAR_TOL = 15; // km
+const FAR_Z = 4;
+
 /** Hai quần đảo: mọi hình đất trong hai khung này vẽ như đảo của Việt Nam. */
 const HS_BOX = [111.0, 15.5, 113.0, 17.3];
 const TS_BOX = [111.5, 6.8, 116.6, 12.2];
-/** Không vẽ: bãi Scarborough, đảo Đông Sa (ngoài phạm vi bản đồ). */
-const SKIP = new Set(["SCR", "TWN"]);
+/** Không vẽ: bãi Scarborough và đảo Đông Sa (ngoài phạm vi bản đồ). */
+const SKIP = new Set(["SCR"]);
+const DONG_SA = [116.0, 20.0, 117.5, 21.5];
 const NEIGHBOR_BORDER = new Set(["CHN", "LAO", "KHM"]);
 /** Sông chỉ lấy quanh Việt Nam. */
 const RIVER_BOX = [98.5, 7.5, 112.5, 25.0];
@@ -248,6 +257,44 @@ async function elevationGrid(land) {
   return elev;
 }
 
+/** Núi của vùng xa (ngoài khung rải núi mức "xa"): độ cao mức 4, ngọn to, thưa. */
+async function farPeaks() {
+  const [x0, y0] = tileXY(FAR[0], FAR[3], FAR_Z).map(Math.floor);
+  const [x1, y1] = tileXY(FAR[2] - 0.01, FAR[1], FAR_Z).map(Math.floor);
+  const tiles = new Map();
+  for (let x = x0; x <= x1; x++)
+    for (let y = y0; y <= y1; y++) {
+      const png = await cached(`terrarium-${FAR_Z}-${x}-${y}.png`, `${TERRAIN}/${FAR_Z}/${x}/${y}.png`);
+      tiles.set(`${x}/${y}`, await sharp(png).removeAlpha().raw().toBuffer());
+    }
+  const rnd = rand(1010);
+  const cands = [];
+  for (let lat = FAR[1] + 0.3; lat < FAR[3]; lat += 0.2)
+    for (let lon = FAR[0] + 0.3; lon < FAR[2]; lon += 0.2) {
+      const ll = [lon + (rnd() - 0.5) * 0.2, lat + (rnd() - 0.5) * 0.2];
+      if (inBox(ll, FAR_PEAK_HOLE)) continue;
+      const [tx, ty] = tileXY(...ll, FAR_Z);
+      const t = tiles.get(`${Math.floor(tx)}/${Math.floor(ty)}`);
+      if (!t) continue;
+      const o = (Math.floor((ty % 1) * 256) * 256 + Math.floor((tx % 1) * 256)) * 3;
+      const e = t[o] * 256 + t[o + 1] + t[o + 2] / 256 - 32768;
+      if (e < 1100) continue;
+      const [x, y] = proj(ll);
+      cands.push({ x, y, e, p: e + rnd() * 900 });
+    }
+  cands.sort((a, b) => b.p - a.p);
+  const out = [];
+  for (const c of cands) {
+    const w = Math.max(110, Math.min(190, 80 + c.e / 32));
+    if (out.some((q) => Math.hypot(q.x - c.x, (q.y - c.y) * 1.6) < Math.max(q.w, w) * 0.85)) continue;
+    out.push({ ...c, w });
+  }
+  out.sort((a, b) => a.y - b.y);
+  return out.flatMap((c) => [Math.round(c.x), Math.round(c.y), Math.round(c.w), Math.round(42 + Math.min(1, c.e / 4500) * 28), Math.floor(rnd() * GLYPHS), 0]);
+}
+/** Khung đã rải núi mức "xa" và "gần": vùng xa không rải đè lên. */
+const FAR_PEAK_HOLE = [97.0, 7.8, 114.0, 25.8];
+
 /** Rải đỉnh núi: ô cao trước; một đỉnh mới phải cách các đỉnh đã có ít nhất gap(cỡ). */
 function scatterPeaks(elev, land, { box, minElev, size, gap, seed, vnMask, foreignMinElev }) {
   const rnd = rand(seed);
@@ -399,6 +446,7 @@ async function main() {
         if (o) o.add(a3);
         else owners.set(k, new Set([a3]));
       }
+      if (boxInside(b, DONG_SA)) continue;
       if (a3 === "VNM") {
         if (boxInside(b, HS_BOX)) islands.hs.push(ring);
         else if (boxInside(b, TS_BOX)) islands.ts.push(ring);
@@ -463,6 +511,47 @@ async function main() {
     return lines.map(P).map((l) => simplify(l, tol)).filter((l) => l.length > 1);
   };
   const coastVn = coastLines(coastSrc.vn, 0.6);
+
+  // Vùng xa: đất mọi nước ngoài vùng vẽ kỹ. Web chỉ vẽ phần nằm ngoài PAINT nên hình trùng bên trong không sao.
+  const farRings = [];
+  const farOwners = new Map();
+  for (const f of countries.features) {
+    if (f.properties.ADM0_A3 === "SCR") continue;
+    for (const ring of outerRings(f.geometry)) {
+      const b = bboxOf(ring);
+      if (b[2] < FAR[0] || b[0] > FAR[2] || b[3] < FAR[1] || b[1] > FAR[3]) continue;
+      if (boxInside(b, PAINT) || boxInside(b, DONG_SA) || boxInside(b, HS_BOX) || boxInside(b, TS_BOX)) continue;
+      if (areaOf(P(ring)) < 1500) continue;
+      for (const pt of ring) {
+        const k = key(pt);
+        farOwners.set(k, (farOwners.get(k) ?? new Set()).add(f.properties.ADM0_A3));
+      }
+      farRings.push(ring);
+    }
+  }
+  const xaProj = farRings
+    .map((r) => clipRing(r, FAR))
+    .filter(Boolean)
+    .map(P)
+    .map((r) => simplifyRing(r, FAR_TOL))
+    .filter((r) => r.length >= 4);
+  const xaCoast = [];
+  const strictly = ([x, y], [w, s, e, n], m) => x > w + m && x < e - m && y > s + m && y < n - m;
+  for (const ring of farRings) {
+    const pts = ring.slice(0, -1);
+    const ok = pts.map((pt) => farOwners.get(key(pt)).size === 1 && inBox(pt, FAR) && !strictly(pt, PAINT, 1));
+    const start = Math.max(0, ok.indexOf(false));
+    let run = [];
+    for (let i = 0; i <= pts.length; i++) {
+      const k = (i + start) % pts.length;
+      if (i < pts.length && ok[k]) run.push(pts[k]);
+      else {
+        if (run.length > 1) xaCoast.push(run);
+        run = [];
+      }
+    }
+  }
+  const xaCoastProj = xaCoast.map(P).map((l) => simplify(l, FAR_TOL)).filter((l) => l.length > 1);
   const coastBan = coastLines(coastSrc.ban, 2.6);
 
   /** Đảo nhỏ: [x, y, bán kính] (km), tối thiểu 0,7 km để còn thấy; gộp các đảo cách nhau dưới 1,2 km. */
@@ -532,7 +621,12 @@ async function main() {
   const out = {
     note: "Nền bản đồ 4.000 năm, dựng bởi scripts/ban-do/dung-nen.mjs. Dữ liệu: Natural Earth (công vực); độ cao: AWS Terrain Tiles.",
     proj: { lon0: LON0, lat0: LAT0, kx: +KX.toFixed(4), ky: KY },
-    bounds: [...proj([RANGE[0], RANGE[3]]).map((v) => +n1(v)), ...proj([RANGE[2], RANGE[1]]).map((v) => +n1(v))],
+    bounds: [...proj([FAR[0], FAR[3]]), ...proj([FAR[2], FAR[1]])].map((v) => +n1(v)),
+    // Vùng vẽ kỹ; ngoài nó là vùng xa.
+    ky: [...proj([PAINT[0], PAINT[3]]), ...proj([PAINT[2], PAINT[1]])].map((v) => +n1(v)),
+    xa: pathOf(xaProj, true).replace(/\.\d/g, ""),
+    boXa: pathOf(xaCoastProj, false).replace(/\.\d/g, ""),
+    nuiNgoai: await farPeaks(),
     vn: pathOf(vnProj, true),
     ban: pathOf(nbProj, true),
     bienGioi: pathOf(borderProj, false),
