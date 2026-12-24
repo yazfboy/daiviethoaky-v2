@@ -5,7 +5,7 @@ export const SESSION_COOKIE = "dvhk_phien";
 /**
  * Cookie báo "máy này đang đăng nhập" (không chứa gì bí mật, trình duyệt đọc được): để giao diện biết hiện ảnh đại
  * diện hay nút Đăng nhập ngay từ khung hình đầu, và khách chưa đăng nhập không phải gọi /api/auth/me. Giá trị là mã
- * ngắn 12 ký tự của tài khoản, để lịch sử nhớ tạm trong trình duyệt không lẫn giữa hai tài khoản dùng chung máy.
+ * ngắn 12 ký tự của tài khoản, để lịch sử lưu trong trình duyệt không lẫn giữa hai tài khoản dùng chung máy.
  * Máy chủ không tin cookie này: mọi kiểm tra quyền đều dựa vào SESSION_COOKIE.
  */
 export const LOGIN_HINT_COOKIE = "dvhk_dn";
@@ -19,15 +19,8 @@ export const SESSION_MAX_AGE_SEC = 30 * 24 * 3600;
 /** Phiên bản lời đồng ý (18+ và thông báo dữ liệu). Đổi nội dung đáng kể thì tăng số này. */
 export const CONSENT_VERSION = 1;
 
-/** Thông tin tài khoản trả về trình duyệt. */
+/** Thông tin tài khoản Google: nằm trong cookie phiên, trả về trình duyệt qua /api/auth/me. */
 export interface PublicUser {
-  name: string;
-  email: string;
-  picture: string | null;
-}
-
-/** Hồ sơ Google đang chờ người dùng đồng ý (lần đầu đăng nhập, chưa tạo tài khoản). */
-export interface PendingProfile {
   name: string;
   email: string;
   picture: string | null;

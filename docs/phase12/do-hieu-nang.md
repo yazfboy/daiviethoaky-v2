@@ -24,3 +24,5 @@ Chênh lệch nằm trong mức dao động của Gemini (có câu mất hơn 4 
 | JS trang chủ, nén gzip | 203 KB | 210 KB |
 
 Lần đo đầu (Phase 12 thấp hơn 10 điểm) có việc khác chạy cùng lúc, và khi đó thanh trên cùng kéo cả mã lịch sử, góp ý, cài đặt vào trang chủ (225 KB). Đã tách các phần này ra tải khi cần rồi đo lại.
+
+Đo trước khi chuyển lịch sử về máy người dùng (`thay-doi-24-12.md`). Bản sau đó không gọi thêm API nào trong luồng chat và JS trang chủ không tăng.

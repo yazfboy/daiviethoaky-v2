@@ -19,8 +19,8 @@ Cách tạo tình huống:
 | C4 | Dịch vụ AI chậm hoặc lỗi | Hộp báo tiếng Việt thân thiện, không nhắc tới ".env" hay khóa |
 | C5 | Tải lại trang khi đang trả lời | Câu hỏi cuối còn đó, hộp báo cho Gửi lại |
 | C6 | Chưa đăng nhập, hoặc phiên đã hết (xóa cookie `dvhk_phien`, gửi) | Sang trang đăng nhập, xong quay lại đúng cuộc đang mở; gọi thẳng `POST /api/chat` không có phiên trả 401 `AUTH_REQUIRED` |
-| C7 | Cơ sở dữ liệu ngủ, chậm hoặc lỗi | Nhân vật vẫn trả lời; dòng nhỏ "Chưa lưu được lên tài khoản…"; tải lại trang vẫn còn lượt đó; kết nối lại thì tự lưu bù và dòng báo mất |
-| C8 | Cuộc đang mở bị xóa ở máy khác, rồi gửi câu mới | Vẫn trả lời, báo "Cuộc trò chuyện này đã bị xóa khỏi tài khoản…" kèm nút Mở cuộc mới; cuộc đã xóa không sống lại |
+| C7 | Trình duyệt hết chỗ lưu (localStorage đầy) | Nhân vật vẫn trả lời; dòng nhỏ "Trình duyệt hết chỗ lưu…"; cuộc cũ không bị tự xóa; xóa bớt cuộc ở trang Lịch sử thì lưu lại được |
+| C8 | Cuộc đang mở bị xóa ở một thẻ khác, rồi gửi câu mới | Vẫn trả lời, báo "Cuộc trò chuyện này vừa bị xóa ở một thẻ khác…" kèm nút Mở cuộc mới; cuộc đã xóa không sống lại |
 
 ## 2. Ảnh tư liệu
 

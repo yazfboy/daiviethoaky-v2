@@ -19,15 +19,15 @@ import { createPacer } from "@/lib/client/pacer";
 import { OPEN_LATEST_EVENT } from "@/lib/client/events";
 import { newId, type StoredMessage } from "@/lib/client/chatStorage";
 import {
-  latestLocal,
-  loadConversation,
-  loadLatest,
+  adoptOldHistory,
+  latestConversation,
   onConversationGone,
-  readLocal,
+  readConversation,
   saveConversation,
-  useSyncState,
+  startConversation,
+  useStorageFull,
 } from "@/lib/client/historyStore";
-import { isConversationId } from "@/lib/historyProtocol";
+import { isConversationId } from "@/lib/history";
 import { requestPainting } from "@/lib/client/paintingClient";
 import { unlockAudioContext } from "@/lib/client/sfxPlayer";
 import {
@@ -95,13 +95,7 @@ function paintingIdOf(m: StoredMessage): string | null {
 }
 
 /** Lời gọi chat lỗi kiểu này có thể do máy chủ đang khởi động lại hoặc chưa thức dậy: hỏi /api/health để biết. */
-const sameTurns = (a: StoredMessage[], b: StoredMessage[]) =>
-  a.length === b.length && a.every((m, i) => m.id === b[i].id && m.text === b[i].text && (m.media?.length ?? 0) === (b[i].media?.length ?? 0));
-
 const MAYBE_SERVER_DOWN = new Set<string>(["SERVER_DOWN", "NETWORK", "TIMEOUT"]);
-
-/** Chờ máy chủ trả lịch sử tối đa chừng này rồi cho chat luôn (CSDL có thể đang ngủ). */
-const HISTORY_WAIT_MS = 6_000;
 
 /** Phiên đăng nhập hết hoặc bị hủy giữa chừng (Phase 12): sang trang đăng nhập, xong quay lại đúng màn chat này. */
 function goLogin(): void {
@@ -117,15 +111,9 @@ export function ChatScreen({ character }: { character: Character }) {
   // Phase 12: cuộc trò chuyện đang mở (mã nằm trên URL, ?c=<mã>, nên tải lại trang vẫn ở cuộc đó).
   const [convId, setConvId] = useState<string | null>(null);
   const convIdRef = useRef<string | null>(null);
-  /** failed: chưa lấy được lịch sử từ máy chủ; missing: mã trên URL không còn; gone: cuộc đang mở vừa bị xóa (ở máy khác). */
-  const [historyNotice, setHistoryNotice] = useState<"failed" | "missing" | "gone" | null>(null);
-  const sync = useSyncState();
-  // Vừa lưu bù được: máy chủ đã trả lời lại, bỏ dòng "chưa tải được lịch sử".
-  const wasRetryingRef = useRef(false);
-  useEffect(() => {
-    if (sync.state === "ok" && wasRetryingRef.current) setHistoryNotice((n) => (n === "failed" ? null : n));
-    wasRetryingRef.current = sync.state === "retry";
-  }, [sync.state]);
+  /** missing: mã trên URL không có ở máy này; gone: cuộc đang mở vừa bị xóa ở một thẻ khác. */
+  const [historyNotice, setHistoryNotice] = useState<"missing" | "gone" | null>(null);
+  const storageFull = useStorageFull();
   // Minh họa: lượt đáp đang được hiện ảnh (null: ảnh của lượt gần nhất có ảnh), đạo diễn đang tìm, ảnh hỏng link.
   const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
   const [seeking, setSeeking] = useState(false);
@@ -138,7 +126,7 @@ export function ChatScreen({ character }: { character: Character }) {
   const [lateMedia, setLateMedia] = useState<Set<string>>(() => new Set());
   // Giai đoạn sa bàn người dùng đang xem (bấm tới/lui) của lượt đang hiện; null: giai đoạn AI Đạo diễn chọn cho lượt.
   const [saBanNav, setSaBanNav] = useState<{ msgId: string; stage: string } | null>(null);
-  // Phase 12: xác nhận 18+ đã chuyển sang bước đồng ý lúc tạo tài khoản; ở đây chỉ còn tờ thiếp xem lại thông báo dữ liệu.
+  // Phase 12: xác nhận 18+ đã chuyển sang bước đồng ý khi đăng nhập; ở đây chỉ còn tờ thiếp xem lại thông báo dữ liệu.
   const [noticeOpen, setNoticeOpen] = useState(false);
   // Hết giới hạn tần suất: mốc thời gian được gửi tiếp (chat) và lời báo minh họa tạm nghỉ (đạo diễn, tranh).
   const [chatRetryAt, setChatRetryAt] = useState(0);
@@ -219,8 +207,6 @@ export function ChatScreen({ character }: { character: Character }) {
       setConvId(id);
       window.history.replaceState(null, "", `${window.location.pathname}?c=${id}`);
       setMessages(saved);
-      // Cuộc chưa có lời nào cũng ghi ở máy (không gửi lên), để tải lại trang vẫn ở đúng cuộc mới này.
-      if (saved.length === 0) saveConversation(id, character.id, []);
       if (switching) {
         stopVoice({ clearPaused: true });
         setActiveMediaMsgId(null);
@@ -232,90 +218,38 @@ export function ChatScreen({ character }: { character: Character }) {
       checkPaintings(saved);
       setHydrated(true);
     },
-    [character.id, checkPaintings],
+    [checkPaintings],
   );
 
-  /** Người dùng đã gõ hay đã gửi gì chưa: rồi thì kết quả tới muộn từ máy chủ không được đổi cuộc dưới tay họ. */
-  const touchedRef = useRef(false);
-  const loadRunRef = useRef(0);
-
   // Mở cuộc trò chuyện (Phase 12). Có ?c=<mã> thì đúng cuộc đó, không thì cuộc gần nhất với nhân vật này, chưa có thì cuộc
-  // mới. Bản nhớ ở máy hiện ngay; bản của máy chủ tới sau thì ghép vào (lượt chat ở máy khác).
+  // mới. Lịch sử chỉ nằm trong trình duyệt nên đọc là có ngay.
   const openConversation = useCallback(
-    async (wanted: string | null) => {
-      const run = ++loadRunRef.current;
-      const live = () => loadRunRef.current === run;
-      touchedRef.current = false;
-      setHistoryNotice(null);
-      const known = wanted ? readLocal(wanted) : latestLocal(character.id);
-      const local = known?.characterId === character.id ? known : null;
-      if (local) showConversation(local.id, local.messages);
-
-      const startNew = () => showConversation(newId(), []);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      if (!local) {
-        timer = setTimeout(() => {
-          if (!live()) return;
-          setHistoryNotice("failed");
-          startNew();
-        }, HISTORY_WAIT_MS);
-      }
-      // Cuộc vừa bấm "mới" chưa có lời nào thì máy chủ chưa biết: khỏi hỏi.
-      if (wanted && local && !local.synced && local.messages.length === 0) return;
-
-      const r = wanted ? await loadConversation(wanted) : await loadLatest(character.id);
-      clearTimeout(timer);
-      if (!live()) return;
-      if (r.kind === "auth") {
-        goLogin();
-        return;
-      }
-      if (r.kind === "error") {
-        setHistoryNotice("failed");
-        if (!convIdRef.current) startNew();
-        return;
-      }
-      if (r.kind !== "ok") {
-        if (r.kind === "none" && local) return; // cuộc mới ở máy này, chưa lên máy chủ
-        if (touchedRef.current || busyRef.current) return;
-        if (!wanted) {
-          if (!convIdRef.current) startNew();
-          return;
-        }
-        convIdRef.current = null;
-        await openConversation(null);
-        setHistoryNotice("missing");
-        return;
-      }
-      const c = r.conversation;
-      if (c.characterId !== character.id) {
+    (wanted: string | null) => {
+      const found = wanted ? readConversation(wanted) : null;
+      if (found && found.characterId !== character.id) {
         // Mã đúng nhưng của nhân vật khác (URL bị sửa tay): sang đúng nhân vật.
-        window.location.replace(`/tro-chuyen/${c.characterId}?c=${c.id}`);
+        window.location.replace(`/tro-chuyen/${found.characterId}?c=${found.id}`);
         return;
       }
-      setHistoryNotice(null);
-      if (busyRef.current) return;
-      const switching = convIdRef.current !== c.id;
-      if (switching && touchedRef.current) return;
-      if (switching && local && local.updatedAt > c.updatedAt) return; // cuộc ở máy này mới hơn, đang chờ lưu
-      if (!switching && sameTurns(c.messages, shownRef.current)) return;
+      setHistoryNotice(wanted && !found ? "missing" : null);
+      const c = found ?? latestConversation(character.id) ?? startConversation(character.id);
       showConversation(c.id, c.messages);
     },
     [character.id, showConversation],
   );
 
   useEffect(() => {
+    adoptOldHistory();
     const wanted = new URLSearchParams(window.location.search).get("c");
-    void openConversation(isConversationId(wanted) ? wanted : null);
+    openConversation(isConversationId(wanted) ? wanted : null);
     const latest = () => {
-      if (!busyRef.current) void openConversation(null);
+      if (!busyRef.current) openConversation(null);
     };
     window.addEventListener(OPEN_LATEST_EVENT, latest);
     const offGone = onConversationGone((id) => {
       if (id === convIdRef.current) setHistoryNotice("gone");
     });
     return () => {
-      loadRunRef.current++;
       paintingCheckRef.current++;
       window.removeEventListener(OPEN_LATEST_EVENT, latest);
       offGone();
@@ -381,8 +315,8 @@ export function ChatScreen({ character }: { character: Character }) {
     wakeServer(0);
   }, []);
 
-  // Lưu những lượt đã hoàn tất (bỏ qua lượt đang chạy / bị lỗi), kèm minh họa của từng lượt: ở máy ngay, lên tài khoản bằng
-  // request riêng (historyStore). Trong lúc chữ đang chạy các lượt đã xong không đổi nên không ghi lại.
+  // Lưu những lượt đã hoàn tất (bỏ qua lượt đang chạy / bị lỗi), kèm minh họa của từng lượt, vào trình duyệt này
+  // (historyStore). Trong lúc chữ đang chạy các lượt đã xong không đổi nên không ghi lại.
   const shownRef = useRef<UiMessage[]>([]);
   useEffect(() => {
     const done = messages.filter((m) => !m.status);
@@ -651,7 +585,6 @@ export function ChatScreen({ character }: { character: Character }) {
   const send = () => {
     const text = input.trim();
     if (!text || busyRef.current || !hydrated || blocked) return;
-    touchedRef.current = true;
     if (getTtsEnabled()) unlockAudioContext();
     const history: StoredMessage[] = [
       ...messages.filter((m) => !m.status),
@@ -668,7 +601,6 @@ export function ChatScreen({ character }: { character: Character }) {
 
   const retry = () => {
     if (busyRef.current || blocked) return;
-    touchedRef.current = true;
     if (getTtsEnabled()) unlockAudioContext();
     const history = messages.filter((m) => !m.status);
     if (history.length === 0 || history[history.length - 1].role !== "user") {
@@ -694,11 +626,10 @@ export function ChatScreen({ character }: { character: Character }) {
     setLateMedia(new Set());
     setSaBanNav(null);
     busyRef.current = false;
-    loadRunRef.current++;
     setHistoryNotice(null);
     setBusy(false);
     setInput("");
-    showConversation(newId(), []);
+    showConversation(startConversation(character.id).id, []);
     stickToBottomRef.current = true;
     if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   };
@@ -972,8 +903,8 @@ export function ChatScreen({ character }: { character: Character }) {
             </div>
           </div>
 
-          {/* Lịch sử theo tài khoản (Phase 12): đang tải, chưa lưu được, cuộc đã bị xóa. */}
-          <HistoryLine loading={!hydrated} notice={historyNotice} sync={sync.state} onNew={newConversation} />
+          {/* Lịch sử (Phase 12): trình duyệt hết chỗ lưu, cuộc đã bị xóa, mã trên URL không có ở máy này. */}
+          <HistoryLine notice={historyNotice} full={storageFull} onNew={newConversation} />
           {/* Mất mạng: báo ngay trên ô nhập, có mạng lại thì tự mở. */}
           {!online && (
             <p role="status" className="status-line fade-in mx-3 mb-2 rounded bg-paper-deep/80 px-3 py-2 text-sm text-ink-soft md:mx-0">
@@ -996,10 +927,7 @@ export function ChatScreen({ character }: { character: Character }) {
                 id="chat-input"
                 ref={inputRef}
                 value={input}
-                onChange={(e) => {
-                  touchedRef.current = true;
-                  setInput(e.target.value);
-                }}
+                onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
                 onFocus={() => wakeServer()}
                 rows={1}
@@ -1153,31 +1081,15 @@ const ModelBubble = memo(function ModelBubble({
 });
 
 /** Một dòng nhỏ trên ô nhập về việc lưu lịch sử. Không chặn trò chuyện. */
-function HistoryLine({
-  loading,
-  notice,
-  sync,
-  onNew,
-}: {
-  loading: boolean;
-  notice: "failed" | "missing" | "gone" | null;
-  sync: "ok" | "retry" | "full";
-  onNew: () => void;
-}) {
+function HistoryLine({ notice, full, onNew }: { notice: "missing" | "gone" | null; full: boolean; onNew: () => void }) {
   const text =
     notice === "gone"
-      ? "Cuộc trò chuyện này đã bị xóa khỏi tài khoản nên lượt mới không được lưu."
-      : sync === "full"
-        ? "Tài khoản đã đủ số lượt lưu tối đa. Xóa bớt cuộc cũ ở trang Lịch sử để lưu tiếp; lượt mới tạm giữ ở máy này."
-        : sync === "retry"
-          ? "Chưa lưu được lên tài khoản. Lượt vừa rồi vẫn giữ ở máy này và sẽ tự lưu khi kết nối lại."
-          : notice === "missing"
-            ? "Cuộc trò chuyện trong đường dẫn không còn trong tài khoản."
-            : notice === "failed"
-              ? "Chưa tải được lịch sử từ tài khoản. Bạn cứ trò chuyện, lịch sử cũ vẫn còn trên máy chủ."
-              : loading
-                ? "Đang mở lịch sử…"
-                : null;
+      ? "Cuộc trò chuyện này vừa bị xóa ở một thẻ khác nên lượt mới không được lưu."
+      : full
+        ? "Trình duyệt hết chỗ lưu, lượt mới sẽ mất khi đóng trang. Xóa bớt cuộc cũ ở trang Lịch sử để lưu tiếp."
+        : notice === "missing"
+          ? "Cuộc trò chuyện trong đường dẫn không có trên máy này. Lịch sử chỉ xem được ở máy đã trò chuyện."
+          : null;
   if (!text) return null;
   return (
     <p role="status" className="status-line fade-in mx-3 mb-2 rounded bg-paper-deep/80 px-3 py-2 text-sm text-ink-soft md:mx-0">

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { inertOthers } from "@/lib/client/consent";
 
 /**
- * Hộp thoại tờ thiếp dùng chung cho thanh trên cùng (Phase 12): Góp ý, Cài đặt, xác nhận xóa tài khoản.
+ * Hộp thoại tờ thiếp dùng chung cho thanh trên cùng (Phase 12): Góp ý, Cài đặt, đăng xuất, xác nhận xóa.
  * Cùng kiểu với tờ thiếp thông báo dữ liệu (Phase 7): phủ màu mực đặc, khóa phần còn lại của trang, Tab chỉ đi trong
  * hộp, Esc đóng (trừ khi đang bận).
  */

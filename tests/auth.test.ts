@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loginHref, needsLogin, safeNext } from "@/lib/authProtocol";
-import { __resetAuthCacheForTest } from "@/lib/server/auth";
+import { sessionUser, startSession } from "@/lib/server/auth";
 import { PENDING_COOKIE } from "@/lib/server/authRoutes";
-import { __setStoreForTest } from "@/lib/server/db";
-import { createMemoryStore } from "@/lib/server/db/memoryStore";
-import { buildMime, encodeHeader, welcomeMail } from "@/lib/server/mail";
-import { decodeSession, encodeSession, hashSessionId, newSessionId, sealValue, unsealValue } from "@/lib/server/sessionToken";
+import { accountId, accountKey, cookieFrom, decodeSession, encodeSession, newSessionId, sealValue, unsealValue } from "@/lib/server/sessionToken";
 
 const SECRET = "khoa-thu-nghiem-dai-it-nhat-32-ky-tu-0123456789";
 const BASE = "http://localhost:3001";
@@ -31,36 +28,42 @@ beforeEach(() => {
   vi.stubEnv("TEST_LOGIN_SECRET", "khoa-dang-nhap-thu-1234567890");
   vi.stubEnv("RATE_LIMIT_ENABLED", "false");
   vi.stubEnv("APP_URL", BASE);
-  vi.stubEnv("MAIL_GOOGLE_REFRESH_TOKEN", "");
-  __setStoreForTest(createMemoryStore());
-  __resetAuthCacheForTest();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  __setStoreForTest(undefined);
 });
 
 describe("mã phiên ký HMAC", () => {
+  const claims = () => ({ sid: newSessionId(), uid: accountId("1"), exp: Math.floor(Date.now() / 1000) + 60, name: "Đào Á", email: "a@gmail.com", picture: null });
+
   it("giải được mã vừa ký, từ chối mã bị sửa, hết hạn hay ký bằng khóa khác", () => {
-    const sid = newSessionId();
-    const uid = "0b0d3c4e-1111-4222-8333-444455556666";
-    const exp = Math.floor(Date.now() / 1000) + 60;
-    const token = encodeSession({ sid, uid, exp }, SECRET);
-    expect(decodeSession(token, SECRET)).toEqual({ sid, uid, exp });
+    const c = claims();
+    const token = encodeSession(c, SECRET);
+    expect(decodeSession(token, SECRET)).toEqual(c);
     expect(decodeSession(token, `${SECRET}x`)).toBeNull();
-    const otherUid = token.replace(uid, "0b0d3c4e-1111-4222-8333-444455556667");
-    expect(decodeSession(otherUid, SECRET)).toBeNull();
-    expect(decodeSession(token, SECRET, exp + 1)).toBeNull();
+    const [body, sig] = token.split(".");
+    const forged = Buffer.from(Buffer.from(body, "base64url").toString().replace("a@gmail", "b@gmail")).toString("base64url");
+    expect(decodeSession(`${forged}.${sig}`, SECRET)).toBeNull();
+    expect(decodeSession(token, SECRET, c.exp + 1)).toBeNull();
     expect(decodeSession("rác", SECRET)).toBeNull();
     expect(decodeSession(undefined, SECRET)).toBeNull();
-    expect(hashSessionId(sid)).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("gói tạm có hạn và chống sửa", () => {
-    const t = sealValue({ a: 1 }, 10, SECRET, 1000);
-    expect(unsealValue(t, SECRET, 1005)).toEqual({ a: 1 });
-    expect(unsealValue(t, SECRET, 1011)).toBeNull();
-    expect(unsealValue(`${t}x`, SECRET, 1005)).toBeNull();
+  it("gói tạm có hạn, chống sửa, và không dùng thay cho gói loại khác", () => {
+    const t = sealValue("oauth", { a: 1 }, 10, SECRET, 1000);
+    expect(unsealValue("oauth", t, SECRET, 1005)).toEqual({ a: 1 });
+    expect(unsealValue("oauth", t, SECRET, 1011)).toBeNull();
+    expect(unsealValue("oauth", `${t}x`, SECRET, 1005)).toBeNull();
+    expect(unsealValue("dang-ky", t, SECRET, 1005)).toBeNull();
+    expect(decodeSession(sealValue("dang-ky", claims(), 60, SECRET), SECRET)).toBeNull();
+  });
+
+  it("cookie báo hiệu khác nhau giữa hai tài khoản và không lộ mã tài khoản", () => {
+    const [a, b] = [accountId("1"), accountId("2")];
+    expect(accountKey(a)).toMatch(/^[0-9a-f]{12}$/);
+    expect(accountKey(a)).not.toBe(accountKey(b));
+    expect(a).not.toContain(accountKey(a));
+    expect(accountId("1")).toBe(a);
   });
 });
 
@@ -102,117 +105,96 @@ describe("API AI không có phiên → 401", () => {
   });
 });
 
-describe("luồng tài khoản (kho trong bộ nhớ)", () => {
-  async function signupCookie(sub = "google-sub-1", email = "a@gmail.com"): Promise<string> {
-    const seal = sealValue({ sub, profile: { name: "Người Thử", email, picture: null }, next: "/tro-chuyen/quang-trung" }, 900, SECRET);
-    return `${PENDING_COOKIE}=${seal}`;
-  }
+describe("đăng nhập, đồng ý, đăng xuất (máy chủ không lưu gì)", () => {
+  const profile = { name: "Người Thử", email: "a@gmail.com", picture: null };
+  const pending = (sub = "1") =>
+    `${PENDING_COOKIE}=${sealValue("dang-ky", { uid: accountId(sub), profile, next: "/tro-chuyen/quang-trung" }, 900, SECRET)}`;
+  const agree = async (cookie: string, init: RequestInit = {}) =>
+    (await import("@/app/api/auth/dang-ky/route")).POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie, ...init }));
 
-  it("đồng ý → tạo tài khoản, có phiên; /api/auth/me trả đúng người; API AI qua được bước kiểm phiên", async () => {
+  it("đồng ý → có phiên, /api/auth/me trả đúng người, API AI qua được bước kiểm phiên", async () => {
     const dk = await import("@/app/api/auth/dang-ky/route");
-    const pending = await signupCookie();
-    const got = await dk.GET(req("/api/auth/dang-ky", { cookie: pending }));
-    expect(got.status).toBe(200);
+    expect(dk.GET(req("/api/auth/dang-ky", { cookie: pending() })).status).toBe(200);
+    expect(dk.GET(req("/api/auth/dang-ky")).status).toBe(404);
+    const refused = await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: false }), cookie: pending() }));
+    expect(refused.status).toBe(400);
+    expect(refused.headers.getSetCookie()).toEqual([]);
 
-    const bad = await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: false }), cookie: pending }));
-    expect(bad.status).toBe(400);
-
-    const ok = await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: pending }));
+    const ok = await agree(pending());
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { next: string }).next).toBe("/tro-chuyen/quang-trung");
-    const setCookies = ok.headers.getSetCookie();
-    const session = setCookies.find((c) => c.startsWith("dvhk_phien="))!;
+    const session = ok.headers.getSetCookie().find((c) => c.startsWith("dvhk_phien="))!;
     expect(session).toMatch(/HttpOnly/);
     expect(session).toMatch(/SameSite=Lax/);
-    expect(setCookies.some((c) => c.startsWith(`${PENDING_COOKIE}=;`))).toBe(true);
+    expect(session).not.toMatch(/Secure/);
     const cookie = cookiesFrom(ok);
-
-    const me = await (await import("@/app/api/auth/me/route")).GET(req("/api/auth/me", { cookie }));
-    expect(me.status).toBe(200);
-    expect(((await me.json()) as { user: { email: string } }).user.email).toBe("a@gmail.com");
-
-    // Qua bước kiểm phiên của /api/chat (thân rỗng → 400, không phải 401).
+    const me = (await import("@/app/api/auth/me/route")).GET(req("/api/auth/me", { cookie }));
+    expect(await me.json()).toEqual({ user: profile });
     const chat = await (await import("@/app/api/chat/route")).POST(req("/api/chat", { method: "POST", body: "{}", cookie }));
-    expect(chat.status).toBe(400);
+    expect(chat.status).toBe(400); // qua bước kiểm phiên, thân rỗng nên sai dữ liệu
   });
 
-  it("đồng ý hai lần cùng tài khoản Google không tạo trùng", async () => {
-    const dk = await import("@/app/api/auth/dang-ky/route");
-    const pending = await signupCookie("sub-x");
-    await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: pending }));
-    await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: pending }));
-    const { getStore } = await import("@/lib/server/db");
-    const u = await getStore()!.findUserByGoogleSub("sub-x");
-    expect(u).not.toBeNull();
+  it("trên Render cookie phiên có Secure", async () => {
+    vi.stubEnv("RENDER", "true");
+    const session = (await agree(pending())).headers.getSetCookie().find((c) => c.startsWith("dvhk_phien="))!;
+    expect(session).toMatch(/; Secure/);
   });
 
-  it("đăng xuất → API AI và /api/auth/me chặn phiên cũ ngay", async () => {
-    const dk = await import("@/app/api/auth/dang-ky/route");
-    const ok = await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: await signupCookie() }));
-    const cookie = cookiesFrom(ok);
-    const out = await (await import("@/app/api/auth/dang-xuat/route")).POST(req("/api/auth/dang-xuat", { method: "POST", cookie }));
-    expect(out.status).toBe(200);
+  it("đăng xuất → bản sao cookie cũ cũng bị chặn ngay", async () => {
+    const cookie = cookiesFrom(await agree(pending()));
+    const out = (await import("@/app/api/auth/dang-xuat/route")).POST(req("/api/auth/dang-xuat", { method: "POST", cookie }));
     expect(out.headers.getSetCookie().some((c) => c.startsWith("dvhk_phien=;"))).toBe(true);
+    expect(out.headers.getSetCookie().some((c) => c.startsWith("dvhk_dy="))).toBe(false);
     const chat = await (await import("@/app/api/chat/route")).POST(req("/api/chat", { method: "POST", body: "{}", cookie }));
     expect(chat.status).toBe(401);
-    const me = await (await import("@/app/api/auth/me/route")).GET(req("/api/auth/me", { cookie }));
-    expect(me.status).toBe(401);
+    expect(chat.headers.getSetCookie().some((c) => c.startsWith("dvhk_phien=;"))).toBe(true);
   });
 
-  it("xóa tài khoản cần xác nhận, xóa xong thì đăng nhập lại như người mới", async () => {
-    const dk = await import("@/app/api/auth/dang-ky/route");
-    const ok = await dk.POST(req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: await signupCookie("sub-del") }));
-    const cookie = cookiesFrom(ok);
-    const tk = await import("@/app/api/tai-khoan/route");
-    const noConfirm = await tk.DELETE(req("/api/tai-khoan", { method: "DELETE", body: "{}", cookie }));
-    expect(noConfirm.status).toBe(400);
-    const del = await tk.DELETE(req("/api/tai-khoan", { method: "DELETE", body: JSON.stringify({ xacNhan: "XOA" }), cookie }));
-    expect(del.status).toBe(200);
-    const { getStore } = await import("@/lib/server/db");
-    expect(await getStore()!.findUserByGoogleSub("sub-del")).toBeNull();
-    const me = await (await import("@/app/api/auth/me/route")).GET(req("/api/auth/me", { cookie }));
-    expect(me.status).toBe(401);
+  it("đã đồng ý thì nhớ theo tài khoản trên máy này; xóa dữ liệu trên máy thì hỏi lại", async () => {
+    const { hasConsented } = await import("@/lib/server/authRoutes");
+    const cookie = cookiesFrom(await agree(pending("1")));
+    expect(hasConsented(req("/", { cookie }), accountId("1"))).toBe(true);
+    expect(hasConsented(req("/", { cookie }), accountId("2"))).toBe(false);
+    expect(hasConsented(req("/", { cookie: "dvhk_dy=gia.mao" }), accountId("1"))).toBe(false);
+    const both = cookiesFrom(await agree(`${pending("2")}; ${cookie}`));
+    expect(hasConsented(req("/", { cookie: both }), accountId("1"))).toBe(true);
+    expect(hasConsented(req("/", { cookie: both }), accountId("2"))).toBe(true);
+    const out = (await import("@/app/api/auth/dang-xuat/route")).POST(req("/api/auth/dang-xuat?quen=1", { method: "POST", cookie: both }));
+    const after = cookiesFrom(out);
+    expect(hasConsented(req("/", { cookie: after }), accountId("2"))).toBe(false);
+    expect(hasConsented(req("/", { cookie: after }), accountId("1"))).toBe(true);
   });
 
-  it("gọi chéo trang (Origin lạ) bị chặn", async () => {
-    const dk = await import("@/app/api/auth/dang-ky/route");
-    const res = await dk.POST(
-      req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: await signupCookie(), headers: { Origin: "https://evil.example" } }),
-    );
-    expect(res.status).toBe(403);
-    const lan = await dk.POST(
-      req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: await signupCookie(), headers: { Origin: "http://192.168.0.5:3001", Host: "192.168.0.5:3001" } }),
-    );
-    expect(lan.status).toBe(200);
+  it("gọi chéo trang bị chặn, mở app bằng IP trong mạng nhà thì được", async () => {
+    expect((await agree(pending(), { headers: { Origin: "https://evil.example" } })).status).toBe(403);
+    expect((await agree(pending(), { headers: { Origin: "http://192.168.0.5:3001", Host: "192.168.0.5:3001" } })).status).toBe(200);
   });
 
   it("đăng nhập đo kiểm: cần khóa, và luôn tắt trên Render", async () => {
     const thu = await import("@/app/api/auth/thu/route");
+    const headers = { "x-test-login": "khoa-dang-nhap-thu-1234567890" };
     expect((await thu.POST(req("/api/auth/thu", { method: "POST" }))).status).toBe(404);
-    const good = await thu.POST(req("/api/auth/thu", { method: "POST", headers: { "x-test-login": "khoa-dang-nhap-thu-1234567890" } }));
+    const good = await thu.POST(req("/api/auth/thu", { method: "POST", headers }));
     expect(good.status).toBe(200);
+    const { cookie } = (await good.json()) as { cookie: string };
+    expect(sessionUser(req("/", { cookie }))?.email).toBe("do-kiem@thu.localhost");
     vi.stubEnv("RENDER", "true");
-    const onRender = await thu.POST(req("/api/auth/thu", { method: "POST", headers: { "x-test-login": "khoa-dang-nhap-thu-1234567890" } }));
-    expect(onRender.status).toBe(404);
+    expect((await thu.POST(req("/api/auth/thu", { method: "POST", headers }))).status).toBe(404);
   });
 
-  it("hủy ở trang Google → về trang đăng nhập, không lỗi", async () => {
+  it("hủy ở trang Google → về trang đăng nhập, không lỗi; thiếu state → mời thử lại", async () => {
     const cb = await import("@/app/api/auth/google/callback/route");
-    const res = await cb.GET(req("/api/auth/google/callback?error=access_denied&state=x"));
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe(`${BASE}/dang-nhap?huy=1`);
+    const cancel = await cb.GET(req("/api/auth/google/callback?error=access_denied&state=x"));
+    expect(cancel.headers.get("location")).toBe(`${BASE}/dang-nhap?huy=1`);
+    const stale = await cb.GET(req("/api/auth/google/callback?code=x&state=y"));
+    expect(stale.headers.get("location")).toBe(`${BASE}/dang-nhap?loi=het-han`);
   });
-});
 
-describe("mail tiếng Việt", () => {
-  it("tiêu đề có dấu mã hóa UTF-8, thân base64 đọc lại đủ dấu", () => {
-    const m = welcomeMail("a@gmail.com", "Nguyễn Văn Á", "https://dai-viet-hoa-ky.onrender.com");
-    expect(encodeHeader("abc")).toBe("abc");
-    const mime = buildMime(m, "x@gmail.com", "ranh-gioi");
-    expect(mime).toContain(`Subject: =?UTF-8?B?${Buffer.from(m.subject).toString("base64")}?=`);
-    const parts = mime.split("--ranh-gioi");
-    const textB64 = parts[1].split("\r\n\r\n")[1].replace(/\r\n/g, "");
-    expect(Buffer.from(textB64, "base64").toString("utf8")).toContain("Chào Nguyễn Văn Á,");
-    expect(mime).not.toMatch(/\r\nBcc:/);
+  it("cookie phiên với tên dài đủ dấu vẫn vừa giới hạn 4 KB", () => {
+    const long = { name: "Ễ".repeat(120), email: `${"a".repeat(64)}@${"b".repeat(60)}.com`, picture: `https://lh3.googleusercontent.com/${"x".repeat(300)}` };
+    const [session] = startSession(accountId("1"), long, req("/"));
+    expect(session.length).toBeLessThan(4000);
+    expect(sessionUser(req("/", { cookie: session.split(";")[0] }))?.name).toBe(long.name);
+    expect(cookieFrom(session.split(";")[0], "dvhk_phien")).toBeTruthy();
   });
 });

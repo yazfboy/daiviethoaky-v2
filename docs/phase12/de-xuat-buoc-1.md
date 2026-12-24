@@ -1,5 +1,7 @@
 # Phase 12, bước 1: đề xuất dịch vụ, đăng nhập và thanh trên cùng (chờ chủ dự án duyệt)
 
+> **Đã đổi ngày 24/12/2026.** Chủ dự án quyết định lịch sử chỉ lưu trên máy người dùng. Phần cơ sở dữ liệu Neon, Gmail API, mail xác nhận, xem lịch sử ở máy khác và xóa tài khoản trong file này không còn dùng. Xem `thay-doi-24-12.md`.
+
 Soạn ngày 19/12/2026. Hạn mức và điều khoản dưới đây kiểm trên trang chính thức của từng dịch vụ hôm nay; các dịch vụ này đổi gói miễn phí khá thường xuyên, nên trước khi tạo tài khoản nên xem lại một lượt.
 
 ## 1. Tóm tắt lựa chọn

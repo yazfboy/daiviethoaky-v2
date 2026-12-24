@@ -24,7 +24,7 @@ export function GET(req: Request): Response {
   const verifier = generateCodeVerifier();
   const url = google.createAuthorizationURL(state, verifier, GOOGLE_SCOPES);
   url.searchParams.set("prompt", "select_account");
-  const seal = sealValue({ state, verifier, next }, OAUTH_TTL_SEC, secret);
+  const seal = sealValue("oauth", { state, verifier, next }, OAUTH_TTL_SEC, secret);
   const headers = new Headers({ Location: url.toString(), "Cache-Control": "no-store" });
   headers.append("Set-Cookie", tempCookie(OAUTH_COOKIE, seal, OAUTH_TTL_SEC, req, "/api/auth"));
   return new Response(null, { status: 302, headers });

@@ -19,12 +19,11 @@ import { useMenu } from "./useMenu";
 // Màn chat trên điện thoại (< 768 px): thanh này ẩn, nút mục lục nằm ở đầu màn chat (phương án A, xem MenuButton).
 // Thanh nằm dưới intro và rồng chuyển cảnh (z-index thấp hơn), không che chúng.
 
-// Các hộp thoại và phần lịch sử chỉ tải khi mở hoặc khi đã đăng nhập, để trang chủ của khách không nặng thêm.
+// Các hộp thoại chỉ tải khi mở, để trang chủ không nặng thêm.
 const FeedbackDialog = dynamic(() => import("./FeedbackDialog").then((m) => m.FeedbackDialog), { ssr: false });
 const SettingsDialog = dynamic(() => import("./SettingsDialog").then((m) => m.SettingsDialog), { ssr: false });
 const LogoutDialog = dynamic(() => import("./AccountDialogs").then((m) => m.LogoutDialog), { ssr: false });
-const DeleteAccountDialog = dynamic(() => import("./AccountDialogs").then((m) => m.DeleteAccountDialog), { ssr: false });
-const LegacyPrompt = dynamic(() => import("./LegacyPrompt").then((m) => m.LegacyPrompt), { ssr: false });
+const ForgetDeviceDialog = dynamic(() => import("./AccountDialogs").then((m) => m.ForgetDeviceDialog), { ssr: false });
 
 const NAV_ITEM =
   "relative inline-flex min-h-11 items-center gap-1.5 rounded px-3 text-[15px] text-cream transition-colors hover:text-quy aria-[current=page]:text-quy aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:bottom-1.5 aria-[current=page]:after:h-px aria-[current=page]:after:bg-quy";
@@ -32,7 +31,6 @@ const NAV_ITEM =
 export function TopBar() {
   const pathname = usePathname();
   const panel = useTopPanel();
-  const signedIn = useAccount().status === "user";
 
   // Đổi trang thì đóng mọi tấm đang mở.
   useEffect(() => {
@@ -74,11 +72,10 @@ export function TopBar() {
       </header>
 
       {panel === "menu" && <MobileMenu />}
-      {panel === "delete-account" && <DeleteAccountDialog />}
+      {panel === "forget-device" && <ForgetDeviceDialog />}
       {panel === "logout" && <LogoutDialog />}
       {panel === "feedback" && <FeedbackDialog />}
       {panel === "settings" && <SettingsDialog />}
-      {signedIn && <LegacyPrompt />}
     </>
   );
 }
@@ -221,11 +218,11 @@ function UserMenu({ ssrOnly }: { ssrOnly: boolean }) {
             tabIndex={-1}
             onClick={() => {
               close();
-              openPanel("delete-account");
+              openPanel("forget-device");
             }}
             className="flex min-h-11 w-full items-center rounded px-2 text-left text-[15px] text-[#f0a493] transition-colors hover:bg-then-line/60 focus-visible:bg-then-line/60"
           >
-            Xóa tài khoản…
+            Xóa dữ liệu trên máy này…
           </button>
         </div>
       )}
@@ -339,8 +336,8 @@ function MobileMenu() {
               >
                 Đăng xuất
               </button>
-              <button type="button" className={`${row} text-[#f0a493]`} onClick={() => openPanel("delete-account")}>
-                Xóa tài khoản…
+              <button type="button" className={`${row} text-[#f0a493]`} onClick={() => openPanel("forget-device")}>
+                Xóa dữ liệu trên máy này…
               </button>
             </>
           ) : (

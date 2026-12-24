@@ -19,7 +19,7 @@ Render không cho đổi vùng của service đã có, phải xóa rồi tạo l
 2. Bấm **New** → **Blueprint**.
 3. Chọn repo `yazfboy/daiviethoaky-v2` (lần đầu phải bấm "Configure account" để cho Render đọc repo này), nhánh `main`.
 4. Render đọc file `render.yaml` và hiện service **dai-viet-hoa-ky** (Web Service, Free, Oregon). Đặt tên Blueprint tùy ý.
-5. Render hỏi giá trị cho các biến đánh dấu `sync: false`. Dán đúng giá trị như trong file `.env` ở máy (biến tài khoản, cơ sở dữ liệu, mail: mục D):
+5. Render hỏi giá trị cho các biến đánh dấu `sync: false`. Dán đúng giá trị như trong file `.env` ở máy (biến đăng nhập Google: mục D):
    - `GEMINI_API_KEYS`
    - `CLOUDFLARE_ACCOUNT_ID`
    - `CLOUDFLARE_API_TOKEN`
@@ -49,11 +49,11 @@ Repo đang public nên dùng được GitHub Pages miễn phí.
 
 Xem mục "Đánh thức máy chủ" trong `docs/kich-ban-demo.md`.
 
-## D. Tài khoản Google, cơ sở dữ liệu và mail (Phase 12)
+## D. Đăng nhập Google (Phase 12)
 
-Thiếu biến nào thì phần đó không chạy, phần còn lại vẫn chạy: chưa có `GOOGLE_*` thì trang đăng nhập báo chưa cấu hình; chưa có `MAIL_*` thì không gửi mail, lỗi ghi vào log. Riêng trên Render, thiếu `DATABASE_URL` hoặc `AUTH_SECRET` thì không ai đăng nhập được, tức là không chat được.
+Máy chủ không lưu tài khoản hay lịch sử, nên không cần cơ sở dữ liệu và không cần dịch vụ mail. Chỉ cần một OAuth client của Google. Thiếu `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` hoặc `AUTH_SECRET` trên Render thì không ai đăng nhập được, tức là không trò chuyện được.
 
-### D.1. Đăng nhập Google (project Google Cloud thứ nhất)
+### D.1. Tạo OAuth client
 
 1. https://console.cloud.google.com → tạo project "Dai Viet Hoa Ky" → **Google Auth Platform**.
 2. **Branding:** tên app "Đại Việt Họa Ký", email hỗ trợ, trang chủ `https://dai-viet-hoa-ky.onrender.com`, chính sách quyền riêng tư `https://dai-viet-hoa-ky.onrender.com/gioi-thieu#du-lieu`. Chưa tải logo (có logo thì Google bắt xác minh thương hiệu).
@@ -65,34 +65,16 @@ Thiếu biến nào thì phần đó không chạy, phần còn lại vẫn ch�
    - Chép vào `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 6. `APP_URL` phải trùng từng chữ với phần đầu của redirect URI, không có `/` ở cuối. Chạy ở máy với cổng 3000 thì thêm một redirect URI cho cổng 3000 và sửa `APP_URL` theo.
 
-### D.2. Cơ sở dữ liệu Neon
+### D.2. Biến trên Render
 
-1. https://neon.com → tạo project "dai-viet-hoa-ky", vùng **AWS US West 2 (Oregon)**.
-2. **Connect** → bật **Connection pooling** → chép chuỗi kết nối vào `DATABASE_URL`.
-3. Ở máy, chạy `npm run db:migrate` để tạo bảng. Lệnh in ra 6 bảng: conversations, deleted_conversations, feedback, messages, sessions, users. Chạy lại nhiều lần không sao; mỗi khi `db/schema.sql` đổi thì chạy lại trước khi deploy.
-4. Nên tạo hai nhánh (branch) hoặc hai project: một cho chạy thử ở máy, một cho bản public, để dữ liệu thử không lẫn vào dữ liệu thật.
-
-Xem góp ý: Neon → **SQL Editor** → `select * from feedback order by created_at desc`. Dòng có `mailed_at` trống là góp ý đã lưu nhưng chưa gửi được mail.
-
-### D.3. Mail (project Google Cloud thứ hai, đăng nhập bằng Gmail của nhóm)
-
-1. Tạo project "DVHK Gui Mail" → bật **Gmail API** → Branding (tên, email hỗ trợ) → Audience External → **Publish app**. Để ở Testing thì mã làm mới chết sau 7 ngày.
-2. Clients → Web application, redirect URI `http://localhost:3001/api/mail/oauth-callback` → chép vào `MAIL_GOOGLE_CLIENT_ID`, `MAIL_GOOGLE_CLIENT_SECRET`.
-3. Tắt dev server ở cổng 3001, chạy `npm run mail:lay-token`, mở link in ra, đăng nhập bằng Gmail của nhóm, bấm **Advanced → Go to ... (unsafe)**, đồng ý. Chép dòng `MAIL_GOOGLE_REFRESH_TOKEN=...` vào `.env`.
-4. `MAIL_FROM` là Gmail của nhóm, `FEEDBACK_TO` là nơi nhận góp ý.
-
-Đổi mật khẩu Gmail của nhóm, thu hồi quyền app hay 6 tháng không gửi mail nào thì mã làm mới chết (log có dòng `[mail] Lỗi gửi mail`): làm lại bước 3 rồi thay biến trên Render.
-
-### D.4. Biến trên Render
-
-Service → **Environment**, thêm: `APP_URL` (`https://dai-viet-hoa-ky.onrender.com`), `AUTH_SECRET` (chuỗi ngẫu nhiên từ 32 ký tự; tạo service mới bằng Blueprint thì Render tự sinh), `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MAIL_GOOGLE_CLIENT_ID`, `MAIL_GOOGLE_CLIENT_SECRET`, `MAIL_GOOGLE_REFRESH_TOKEN`, `MAIL_FROM`, `FEEDBACK_TO`. Tùy chọn: `MAIL_DAILY_CAP`, `RATE_LIMIT_LOGIN`, `RATE_LIMIT_ACCOUNT`, `RATE_LIMIT_HISTORY`, `RATE_LIMIT_FEEDBACK`.
+Service → **Environment**, thêm: `APP_URL` (`https://dai-viet-hoa-ky.onrender.com`), `AUTH_SECRET` (chuỗi ngẫu nhiên từ 32 ký tự; tạo service mới bằng Blueprint thì Render tự sinh), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Tùy chọn: `RATE_LIMIT_LOGIN`, `RATE_LIMIT_ACCOUNT`.
 
 - **Không** đặt `TEST_LOGIN_SECRET` trên Render. Có lỡ đặt thì đường đăng nhập thử vẫn tắt.
-- Đổi `AUTH_SECRET` thì mọi người phải đăng nhập lại, dữ liệu không mất.
+- Đổi `AUTH_SECRET` thì mọi người phải đăng nhập và đồng ý lại. Lịch sử của họ không mất, vì nằm ở máy họ.
 
-### D.5. Kiểm sau khi deploy
+### D.3. Kiểm sau khi deploy
 
-1. Đăng nhập bằng một Gmail không nằm trong danh sách thử nghiệm nào: phải qua được, có bước đồng ý, mail xác nhận vào hộp thư chính trong 2 phút.
-2. Chat một lượt, đăng nhập ở cửa sổ ẩn danh: trang Lịch sử có cuộc đó.
-3. Gửi một góp ý: mail nhóm nhận được.
-4. DevTools → Application → Cookies: `dvhk_phien` có HttpOnly, Secure, SameSite=Lax.
+1. Đăng nhập bằng một Gmail không nằm trong danh sách thử nghiệm nào: phải qua được, có bước đồng ý 18+.
+2. Chat một lượt, tải lại trang: lượt đó còn. Đăng xuất rồi đăng nhập lại: trang Lịch sử còn cuộc đó, không bị hỏi 18+ lại.
+3. DevTools → Application → Cookies: `dvhk_phien` có HttpOnly, Secure, SameSite=Lax.
+4. Bấm Góp ý, gõ thử, bấm Mở mail để gửi: ứng dụng mail mở ra với nội dung điền sẵn, gửi tới địa chỉ trong `src/lib/contact.ts`.

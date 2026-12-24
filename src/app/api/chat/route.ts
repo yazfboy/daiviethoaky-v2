@@ -28,8 +28,7 @@ function errorResponse(code: ChatErrorCode): Response {
 const log = (msg: string) => console.log(`[api/chat] ${msg}`);
 
 export async function POST(req: Request): Promise<Response> {
-  // Phase 7: chưa xác nhận 18+ thì không chat; vượt giới hạn tần suất thì 429 kèm thời gian chờ.
-  // Phase 12: phải đăng nhập (chỉ kiểm chữ ký cookie, không đợi CSDL).
+  // Phase 12: phải đăng nhập (có phiên tức là đã xác nhận 18+); vượt giới hạn tần suất thì 429 kèm thời gian chờ.
   const who = requireAiUser(req);
   if (who instanceof Response) return who;
   let body: unknown;

@@ -5,15 +5,15 @@ import { DataNotice } from "@/components/DataNotice";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { BTN_PRIMARY, BTN_QUIET } from "@/components/topbar/Dialog";
 import { AvatarFallback } from "@/components/topbar/icons";
-import type { PendingProfile } from "@/lib/authProtocol";
+import type { PublicUser } from "@/lib/authProtocol";
 
 type State =
   | { kind: "loading" }
   | { kind: "expired" }
-  | { kind: "ask"; profile: PendingProfile; next: string }
-  | { kind: "busy"; profile: PendingProfile; next: string }
+  | { kind: "ask"; profile: PublicUser; next: string }
+  | { kind: "busy"; profile: PublicUser; next: string }
   | { kind: "declined" }
-  | { kind: "error"; profile: PendingProfile; next: string; message: string };
+  | { kind: "error"; profile: PublicUser; next: string; message: string };
 
 const LINK = "text-cinnabar underline decoration-cinnabar/40 underline-offset-2 hover:decoration-cinnabar";
 
@@ -30,7 +30,7 @@ export function SignupConsent() {
           if (!off) setState({ kind: "expired" });
           return;
         }
-        const data = (await res.json()) as { profile: PendingProfile; next: string };
+        const data = (await res.json()) as { profile: PublicUser; next: string };
         if (!off) setState({ kind: "ask", profile: data.profile, next: data.next });
       } catch {
         if (!off) setState({ kind: "expired" });
@@ -73,7 +73,7 @@ export function SignupConsent() {
         message:
           res.status === 429
             ? "Thao tác hơi dồn. Đợi vài phút rồi bấm lại."
-            : "Máy chủ dữ liệu đang khởi động hoặc đang bận nên chưa tạo được tài khoản. Đợi chừng một phút rồi bấm lại.",
+            : "Máy chủ đang khởi động hoặc đang bận. Đợi chừng một phút rồi bấm lại.",
       });
     } catch {
       setState({ kind: "error", profile, next, message: "Không kết nối được tới máy chủ. Kiểm tra mạng rồi bấm lại." });
@@ -98,12 +98,12 @@ export function SignupConsent() {
     return (
       <div className={card}>
         <h1 ref={headingRef} tabIndex={-1} className="font-display text-[1.8rem] leading-tight text-cinnabar-deep focus-visible:outline-none sm:text-[2.1rem]">
-          {state.kind === "declined" ? "Chưa tạo tài khoản" : "Lượt đăng ký đã hết hạn"}
+          {state.kind === "declined" ? "Bạn chưa đăng nhập" : "Lượt đăng nhập đã hết hạn"}
         </h1>
         <p className="mt-4 text-[16px] leading-relaxed text-ink-soft">
           {state.kind === "declined"
             ? "Bạn chưa đồng ý nên app không lưu gì về bạn. Bạn vẫn xem được trang chủ, bản đồ và trang Giới thiệu."
-            : "Trang này chỉ mở được ngay sau khi đăng nhập Google lần đầu, trong vòng 15 phút. Bạn đăng nhập lại là được."}
+            : "Trang này chỉ mở được trong 15 phút sau khi chọn tài khoản Google. Bạn đăng nhập lại là được."}
         </p>
         <p className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
           <TransitionLink href="/" className={LINK}>
@@ -121,7 +121,7 @@ export function SignupConsent() {
   const busy = state.kind === "busy";
   return (
     <div className={card}>
-      <h1 className="font-display text-[1.8rem] leading-tight text-cinnabar-deep sm:text-[2.1rem]">Đôi lời trước khi tạo tài khoản</h1>
+      <h1 className="font-display text-[1.8rem] leading-tight text-cinnabar-deep sm:text-[2.1rem]">Đôi lời trước khi trò chuyện</h1>
       <div className="mt-4 flex items-center gap-3 rounded bg-paper-deep/60 px-3 py-2.5">
         {profile.picture ? (
           <img src={profile.picture} alt="" width={40} height={40} referrerPolicy="no-referrer" className="h-10 w-10 rounded-full object-cover" />
@@ -134,7 +134,7 @@ export function SignupConsent() {
         </div>
       </div>
       <p className="mt-4 text-[15px] leading-relaxed text-ink">
-        Đây là lần đầu tài khoản Google này vào Đại Việt Họa Ký. Mời bạn đọc kỹ trước khi đồng ý:
+        Đây là lần đầu tài khoản Google này vào Đại Việt Họa Ký trên máy này. Mời bạn đọc kỹ trước khi đồng ý:
       </p>
       <DataNotice className="mt-3" />
       {state.kind === "error" && (
@@ -144,14 +144,14 @@ export function SignupConsent() {
       )}
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void accept()} disabled={busy} className={BTN_PRIMARY}>
-          {busy ? "Đang tạo tài khoản…" : "Tôi đủ 18 tuổi và đồng ý"}
+          {busy ? "Đang vào…" : "Tôi đủ 18 tuổi và đồng ý"}
         </button>
         <button type="button" onClick={() => void decline()} disabled={busy} className={BTN_QUIET}>
           Không đồng ý
         </button>
       </div>
       <p className="mt-4 text-[13.5px] leading-relaxed text-ink-faint">
-        Đồng ý thì app tạo tài khoản và gửi một mail xác nhận tới {profile.email}. Không đồng ý thì không có gì được lưu.
+        Trình duyệt nhớ lựa chọn này. Đăng nhập ở máy khác thì bạn sẽ được hỏi lại.
       </p>
     </div>
   );

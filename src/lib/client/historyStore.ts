@@ -1,464 +1,192 @@
 import { useSyncExternalStore } from "react";
-import type { CharacterId } from "@/lib/characters";
+import { CHARACTERS, type CharacterId } from "@/lib/characters";
 import { accountKey } from "@/lib/client/account";
-import { titleOf, type Conversation, type ConversationSummary, type HistoryMessage } from "@/lib/historyProtocol";
+import { clearHistory, loadHistory, newId, oldHistorySavedAt, saveHistory, type StoredMessage } from "@/lib/client/chatStorage";
+import { answered, applyScreen, titleOf, type Conversation } from "@/lib/history";
 import { sanitizeMedia } from "@/lib/media/refs";
 
-// Lịch sử trò chuyện theo tài khoản, phía trình duyệt (Phase 12).
-//
-// Máy chủ là bản chính. Trình duyệt giữ một bản nhớ tạm (localStorage, tách theo tài khoản) để:
-// - màn chat hiện ngay, không đợi CSDL;
-// - lượt vừa chat không mất khi CSDL ngủ, chậm hay lỗi: lượt nằm trong hàng chờ (`pending`), tự gửi bù khi kết nối lại.
-// Gửi lên bằng request riêng sau khi lượt đã xong, không chen vào luồng chữ. Gửi lại nhiều lần không nhân đôi vì máy chủ
-// khóa theo mã lượt. Câu hỏi chưa được đáp chỉ nằm ở máy này (để bấm Gửi lại), không gửi lên.
-
-export interface LocalConversation {
-  id: string;
-  characterId: CharacterId;
-  updatedAt: number;
-  messages: HistoryMessage[];
-  /** Mã các lượt chưa được máy chủ xác nhận. */
-  pending: string[];
-  /** Máy chủ đã từng nhận cuộc này. */
-  synced: boolean;
-}
+// Lịch sử trò chuyện (Phase 12): chỉ nằm trong localStorage của trình duyệt đã dùng, máy chủ không lưu và không nhận.
+// Mỗi nhân vật nhiều cuộc, tách theo tài khoản để hai người dùng chung máy không thấy của nhau. Đăng xuất thì lịch sử vẫn
+// nằm lại ở máy, đăng nhập đúng tài khoản đó mới hiện ra. Đây là bản duy nhất nên không bao giờ tự xóa cuộc nào.
 
 const PREFIX = "dvhk:ls:v1:";
-/** Số cuộc đã lưu xong được giữ nhớ tạm; cuộc còn lượt chờ thì luôn giữ. */
-const MAX_CACHED = 12;
-const CHUNK = 50;
-const RETRY_MS = [4_000, 10_000, 30_000, 60_000];
-const REQUEST_TIMEOUT_MS = 20_000;
-const SLOW_MS = 5_000;
 
-// ---- Nơi nhớ tạm: localStorage, hết chỗ hay bị chặn thì bộ nhớ trang ----
-
+/** Hết chỗ hoặc trình duyệt chặn lưu trữ: giữ tạm trong bộ nhớ trang, đóng trang là mất (màn chat có báo). */
 const memory = new Map<string, string>();
 
-function rawGet(key: string): string | null {
-  if (memory.has(key)) return memory.get(key) ?? null;
+let full = false;
+const fullListeners = new Set<() => void>();
+function setFull(on: boolean): void {
+  if (full === on) return;
+  full = on;
+  for (const fn of fullListeners) fn();
+}
+/** Trình duyệt không còn chỗ (hoặc không cho) lưu lịch sử. */
+export function useStorageFull(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      fullListeners.add(fn);
+      return () => fullListeners.delete(fn);
+    },
+    () => full,
+    () => false,
+  );
+}
+
+const prefix = () => `${PREFIX}${accountKey()}:`;
+const keyOf = (id: string) => prefix() + id;
+
+function read(key: string): Conversation | null {
   try {
-    return window.localStorage.getItem(key);
+    const raw = memory.get(key) ?? window.localStorage.getItem(key);
+    if (!raw) return null;
+    const c = JSON.parse(raw) as Conversation;
+    if (typeof c?.id !== "string" || !Array.isArray(c.messages) || !CHARACTERS.some((x) => x.id === c.characterId)) return null;
+    const messages = c.messages.flatMap((m): StoredMessage[] => {
+      if (typeof m?.id !== "string" || (m.role !== "user" && m.role !== "model") || typeof m.text !== "string") return [];
+      const media = m.role === "model" ? sanitizeMedia(m.media) : undefined;
+      return [media ? { id: m.id, role: m.role, text: m.text, media } : { id: m.id, role: m.role, text: m.text }];
+    });
+    return { id: c.id, characterId: c.characterId, updatedAt: Number(c.updatedAt) || 0, messages };
   } catch {
     return null;
   }
 }
 
-function rawKeys(): string[] {
-  const keys = new Set(memory.keys());
+function write(c: Conversation): boolean {
+  const key = keyOf(c.id);
+  const raw = JSON.stringify(c);
   try {
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (k?.startsWith(PREFIX)) keys.add(k);
-    }
+    window.localStorage.setItem(key, raw);
+    memory.delete(key);
+    setFull(false);
+    return true;
   } catch {
-    // trình duyệt chặn lưu trữ
+    memory.set(key, raw);
+    setFull(true);
+    return false;
   }
-  return [...keys];
 }
 
-function rawRemove(key: string): void {
+function remove(key: string): void {
   memory.delete(key);
   try {
     window.localStorage.removeItem(key);
   } catch {
-    // bỏ qua
+    // trình duyệt chặn lưu trữ
   }
 }
 
-/** Dựng lại lượt với thứ tự khóa cố định: Postgres (jsonb) trả minh họa với thứ tự khóa khác, so sánh sẽ tưởng là đã đổi. */
-const clean = (m: HistoryMessage): HistoryMessage => {
-  const media = m.role === "model" ? sanitizeMedia(m.media) : undefined;
-  return media ? { id: m.id, role: m.role, text: m.text, media } : { id: m.id, role: m.role, text: m.text };
-};
-
-function parse(raw: string | null): LocalConversation | null {
-  if (!raw) return null;
+function keys(): string[] {
+  const mine = prefix();
+  const found = new Set(memory.keys());
   try {
-    const c = JSON.parse(raw) as LocalConversation;
-    if (typeof c?.id !== "string" || !Array.isArray(c.messages) || !Array.isArray(c.pending)) return null;
-    const messages = c.messages.flatMap((m): HistoryMessage[] => {
-      if (typeof m?.id !== "string" || (m.role !== "user" && m.role !== "model") || typeof m.text !== "string") return [];
-      return [clean(m)];
-    });
-    return { ...c, messages };
+    for (let i = 0; i < window.localStorage.length; i++) found.add(window.localStorage.key(i) ?? "");
   } catch {
-    return null;
+    // trình duyệt chặn lưu trữ
   }
+  return [...found].filter((k) => k.startsWith(mine));
 }
 
-let lastAccount: string | null = null;
-/** Tài khoản đang dùng; phiên vừa hết (cookie bị xóa) thì vẫn là tài khoản cũ, để lượt chờ không mất. */
-function account(): string | null {
-  return (lastAccount = accountKey() ?? lastAccount);
-}
-
-const keyOf = (id: string) => `${PREFIX}${account()}:${id}`;
-
-export function readLocal(id: string): LocalConversation | null {
-  return parse(rawGet(keyOf(id)));
-}
-
-function localAll(): LocalConversation[] {
-  const mine = `${PREFIX}${account()}:`;
-  return rawKeys()
-    .filter((k) => k.startsWith(mine))
-    .flatMap((k) => parse(rawGet(k)) ?? [])
+function all(): Conversation[] {
+  return keys()
+    .flatMap((k) => read(k) ?? [])
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-function write(c: LocalConversation): void {
-  const key = keyOf(c.id);
-  const raw = JSON.stringify(c);
-  const put = () => {
-    window.localStorage.setItem(key, raw);
-    memory.delete(key);
-  };
-  try {
-    put();
-  } catch {
-    // Hết chỗ: bỏ bản nhớ tạm của các cuộc đã lưu xong rồi thử lại.
-    for (const old of localAll()) if (old.id !== c.id && old.pending.length === 0) rawRemove(keyOf(old.id));
-    try {
-      put();
-    } catch {
-      memory.set(key, raw);
-    }
-  }
+export const readConversation = (id: string): Conversation | null => read(keyOf(id));
+
+/** Cuộc gần nhất với nhân vật (đã có ít nhất một lời đáp). */
+export function latestConversation(characterId: string): Conversation | null {
+  return all().find((c) => c.characterId === characterId && answered(c.messages).length > 0) ?? null;
 }
 
-function trim(keep: string): void {
-  const done = localAll().filter((c) => c.pending.length === 0 && c.id !== keep);
-  for (const c of done.slice(MAX_CACHED)) rawRemove(keyOf(c.id));
-}
-
-export function removeLocal(id: string): void {
-  rawRemove(keyOf(id));
-}
-
-/** Xóa mọi lịch sử nhớ tạm của tài khoản đang dùng (đăng xuất, xóa tài khoản). */
-export function clearLocalHistory(): void {
-  for (const c of localAll()) removeLocal(c.id);
-  // Bản ghi hỏng (không đọc được) cũng xóa.
-  const mine = `${PREFIX}${account()}:`;
-  for (const k of rawKeys()) if (k.startsWith(mine)) rawRemove(k);
-  setStatus({ state: "ok" });
-}
-
-// ---- Ghép lượt (hàm thuần, có test) ----
-
-const same = (a: HistoryMessage, b: HistoryMessage) => a.text === b.text && JSON.stringify(a.media ?? null) === JSON.stringify(b.media ?? null);
-
-/** Phần đã có lời đáp: bỏ các câu hỏi cuối chưa được đáp. */
-export function answered(messages: HistoryMessage[]): HistoryMessage[] {
-  let end = messages.length;
-  while (end > 0 && messages[end - 1].role === "user") end--;
-  return messages.slice(0, end);
-}
-
-/** Lượt cần gửi lên: nằm trong hàng chờ, đã có lời đáp, có chữ. */
-export function sendable(c: Pick<LocalConversation, "messages" | "pending">): HistoryMessage[] {
-  const waiting = new Set(c.pending);
-  return answered(c.messages).filter((m) => waiting.has(m.id) && m.text.trim());
-}
-
-/**
- * Ghi trạng thái mới của màn chat vào bản nhớ tạm. Lượt đã có lời đáp mà màn chat này không biết (thẻ khác vừa thêm) thì
- * giữ lại; câu hỏi chưa đáp mà màn chat đã bỏ thì bỏ theo.
- */
-export function applyScreen(prev: LocalConversation | null, id: string, characterId: CharacterId, messages: HistoryMessage[], now: number): LocalConversation {
-  if (!prev) return { id, characterId, updatedAt: now, messages, pending: messages.map((m) => m.id), synced: false };
-  const incoming = new Map(messages.map((m) => [m.id, m]));
-  const known = new Map(prev.messages.map((m) => [m.id, m]));
-  const keepOld = new Set(answered(prev.messages).map((m) => m.id));
-  const merged = [
-    ...prev.messages.filter((m) => incoming.has(m.id) || keepOld.has(m.id)).map((m) => incoming.get(m.id) ?? m),
-    ...messages.filter((m) => !known.has(m.id)),
-  ];
-  const pending = new Set(prev.pending);
-  let added = false;
-  for (const m of messages) {
-    const old = known.get(m.id);
-    if (!old) added = true;
-    if (!old || !same(old, m)) pending.add(m.id);
-  }
-  const ids = new Set(merged.map((m) => m.id));
-  return { ...prev, messages: merged, pending: [...pending].filter((x) => ids.has(x)), updatedAt: added ? now : prev.updatedAt };
-}
-
-/** Ghép bản của máy chủ với lượt máy này chưa gửi xong: theo thứ tự của máy chủ, lượt chờ nối vào cuối. */
-export function mergeServer(server: Conversation, local: LocalConversation | null): LocalConversation {
-  const waiting = new Set(local?.pending ?? []);
-  const mine = new Map((local?.messages ?? []).map((m) => [m.id, m]));
-  const onServer = new Set(server.messages.map((m) => m.id));
-  const messages = [
-    ...server.messages.map(clean).map((m) => (waiting.has(m.id) ? (mine.get(m.id) ?? m) : m)),
-    ...(local?.messages ?? []).filter((m) => !onServer.has(m.id) && waiting.has(m.id)),
-  ];
-  const ids = new Set(messages.map((m) => m.id));
-  return {
-    id: server.id,
-    characterId: server.characterId,
-    updatedAt: Math.max(server.updatedAt, waiting.size > 0 ? (local?.updatedAt ?? 0) : 0),
-    messages,
-    pending: [...waiting].filter((x) => ids.has(x)),
-    synced: true,
-  };
-}
-
-// ---- Trạng thái lưu, cho dòng báo ở màn chat ----
-
-/** ok: không có gì cần báo; retry: chưa lưu được, đang tự thử lại; full: tài khoản đã đủ số lượt tối đa. */
-export type SyncState = { state: "ok" } | { state: "retry" } | { state: "full" };
-let status: SyncState = { state: "ok" };
-const OK: SyncState = { state: "ok" };
-const listeners = new Set<() => void>();
-function setStatus(s: SyncState): void {
-  if (s.state === status.state) return;
-  status = s;
-  for (const fn of listeners) fn();
-}
-export function useSyncState(): SyncState {
-  return useSyncExternalStore(
-    (fn) => {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-    () => status,
-    () => OK,
-  );
-}
-
-/** Các cuộc máy chủ báo đã xóa (ở máy khác): không lưu gì thêm vào đó. */
+/** Cuộc đã bị xóa (kể cả ở thẻ khác) trong lúc màn chat này đang mở: không ghi lại nữa. */
 const gone = new Set<string>();
 const goneListeners = new Set<(id: string) => void>();
 export function onConversationGone(fn: (id: string) => void): () => void {
   goneListeners.add(fn);
-  return () => goneListeners.delete(fn);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key?.startsWith(prefix()) && e.newValue === null) {
+      const id = e.key.slice(prefix().length);
+      gone.add(id);
+      fn(id);
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    goneListeners.delete(fn);
+    window.removeEventListener("storage", onStorage);
+  };
 }
-function markGone(id: string): void {
+
+/** Màn chat có lượt mới hoặc minh họa mới. */
+export function saveConversation(id: string, characterId: CharacterId, messages: StoredMessage[]): void {
+  if (gone.has(id) || !accountKey()) return;
+  write(applyScreen(readConversation(id), id, characterId, messages, Date.now()));
+}
+
+/** Cuộc mới, chưa có lời nào: ghi lại để tải lại trang vẫn ở đúng cuộc này. Dọn các cuộc rỗng cũ. */
+export function startConversation(characterId: CharacterId): Conversation {
+  for (const c of all()) if (c.messages.length === 0 && Date.now() - c.updatedAt > 86400_000) remove(keyOf(c.id));
+  const c: Conversation = { id: newId(), characterId, updatedAt: Date.now(), messages: [] };
+  if (accountKey()) write(c);
+  return c;
+}
+
+export interface HistoryItem {
+  id: string;
+  characterId: CharacterId;
+  /** Câu hỏi đầu. */
+  title: string;
+  updatedAt: number;
+  /** Số câu đã hỏi và được đáp. */
+  turns: number;
+}
+
+/** Các cuộc của tài khoản đang đăng nhập trên máy này, mới nhất trước. */
+export function listHistory(): HistoryItem[] {
+  return all().flatMap((c) => {
+    const done = answered(c.messages);
+    if (done.length === 0) return [];
+    return [{ id: c.id, characterId: c.characterId, title: titleOf(done), updatedAt: c.updatedAt, turns: done.filter((m) => m.role === "user").length }];
+  });
+}
+
+export function deleteConversation(id: string): void {
   gone.add(id);
-  removeLocal(id);
+  remove(keyOf(id));
+  setFull(false);
   for (const fn of goneListeners) fn(id);
 }
 
-/** Số lượt chưa lên máy chủ của tài khoản đang dùng. */
-export function unsavedCount(): number {
-  return localAll().reduce((n, c) => n + sendable(c).length, 0);
+/** Xóa mọi lịch sử của tài khoản đang đăng nhập trên máy này. */
+export function clearAccountHistory(): void {
+  for (const k of keys()) remove(k);
+  setFull(false);
 }
 
-// ---- Gọi máy chủ ----
-
-async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    return await fetch(path, { cache: "no-store", ...init, signal: ac.signal });
-  } finally {
-    clearTimeout(t);
-  }
-}
-
-export type PutResult = { ok: true } | { ok: false; reason: "gone" | "full" | "auth" | "rejected" | "retry"; retryAfterSec?: number };
-
-/** Gửi một lô lượt (tối đa CHUNK mỗi request) lên một cuộc. */
-export async function putMessages(id: string, characterId: string, at: number, messages: HistoryMessage[]): Promise<PutResult> {
-  for (let i = 0; i < messages.length; i += CHUNK) {
-    let res: Response;
-    try {
-      res = await call(`/api/lich-su/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ characterId, at, messages: messages.slice(i, i + CHUNK) }),
-      });
-    } catch {
-      return { ok: false, reason: "retry" };
+/**
+ * Lịch sử từ trước Phase 12 (mỗi nhân vật một mạch, không gắn tài khoản): chuyển thành cuộc của tài khoản đăng nhập đầu
+ * tiên trên máy. Mọi thứ vẫn nằm trong trình duyệt nên không cần hỏi.
+ */
+export function adoptOldHistory(): void {
+  if (!accountKey()) return;
+  for (const { id: characterId } of CHARACTERS) {
+    const messages = loadHistory(characterId);
+    if (messages.length === 0) continue;
+    // Mã lấy theo lượt đầu, nên hai thẻ cùng chuyển một lúc cũng chỉ ra một cuộc.
+    const id = `cu-${characterId}-${messages[0].id}`.replace(/[^0-9A-Za-z-]/g, "-").slice(0, 64);
+    const c: Conversation = { id, characterId, updatedAt: oldHistorySavedAt(characterId) || Date.now(), messages };
+    if (write(c)) {
+      clearHistory(characterId);
+      continue;
     }
-    if (res.ok) continue;
-    if (res.status === 401) return { ok: false, reason: "auth" };
-    if (res.status === 410 || res.status === 404) return { ok: false, reason: "gone" };
-    if (res.status === 409) return { ok: false, reason: "full" };
-    if (res.status === 400 || res.status === 413) return { ok: false, reason: "rejected" };
-    return { ok: false, reason: "retry", retryAfterSec: Number(res.headers.get("Retry-After")) || undefined };
-  }
-  return { ok: true };
-}
-
-let flushing: Promise<void> | null = null;
-let again = false;
-let retryTimer: ReturnType<typeof setTimeout> | undefined;
-let attempt = 0;
-
-async function flushOnce(): Promise<void> {
-  const slow = setTimeout(() => setStatus({ state: "retry" }), SLOW_MS);
-  try {
-    for (const c of localAll()) {
-      const batch = sendable(c);
-      if (batch.length === 0) continue;
-      const r = await putMessages(c.id, c.characterId, c.updatedAt, batch);
-      if (r.ok || r.reason === "rejected") {
-        if (!r.ok) console.error("[lich-su] Máy chủ từ chối một số lượt, giữ lại ở máy này.");
-        // Đọc lại: trong lúc gửi có thể đã thêm lượt mới hoặc gắn thêm minh họa.
-        const now = readLocal(c.id);
-        if (now) {
-          const sent = new Map(batch.map((m) => [m.id, m]));
-          const cur = new Map(now.messages.map((m) => [m.id, m]));
-          const pending = now.pending.filter((x) => !(sent.has(x) && cur.has(x) && same(sent.get(x)!, cur.get(x)!)));
-          write({ ...now, pending, synced: now.synced || r.ok });
-        }
-        continue;
-      }
-      if (r.reason === "gone") {
-        markGone(c.id);
-        continue;
-      }
-      if (r.reason === "auth") return; // phiên đã hết: lượt chờ giữ lại, đăng nhập lại thì gửi tiếp
-      if (r.reason === "full") {
-        setStatus({ state: "full" });
-        return;
-      }
-      const wait = r.retryAfterSec ? r.retryAfterSec * 1000 : RETRY_MS[Math.min(attempt++, RETRY_MS.length - 1)];
-      setStatus({ state: "retry" });
-      clearTimeout(retryTimer);
-      retryTimer = setTimeout(() => void flush(), wait);
-      return;
+    // Không đủ chỗ cho cả hai bản cùng lúc: bỏ bản cũ rồi ghi lại; vẫn không được thì trả bản cũ về chỗ cũ.
+    clearHistory(characterId);
+    if (!write(c)) {
+      remove(keyOf(id));
+      saveHistory(characterId, messages);
     }
-    attempt = 0;
-    setStatus({ state: "ok" });
-  } finally {
-    clearTimeout(slow);
   }
-}
-
-/** Gửi mọi lượt đang chờ. Đang gửi dở thì gửi thêm một vòng nữa sau khi xong. */
-export function flush(): Promise<void> {
-  if (!account()) return Promise.resolve();
-  if (flushing) {
-    again = true;
-    return flushing;
-  }
-  clearTimeout(retryTimer);
-  flushing = flushOnce().finally(() => {
-    flushing = null;
-    if (again) {
-      again = false;
-      void flush();
-    }
-  });
-  return flushing;
-}
-
-let started = false;
-/** Bật tự gửi bù: lúc mở trang, khi có mạng lại, khi quay lại thẻ. Gọi nhiều lần không sao. */
-export function startSync(): void {
-  if (started || typeof window === "undefined" || !account()) return;
-  started = true;
-  // Bản nhớ tạm đã lưu xong của tài khoản khác dùng chung máy: xóa. Còn lượt chờ thì giữ cho chủ của nó.
-  const mine = `${PREFIX}${account()}:`;
-  for (const k of rawKeys()) if (!k.startsWith(mine) && (parse(rawGet(k))?.pending.length ?? 0) === 0) rawRemove(k);
-  const kick = () => {
-    if (unsavedCount() > 0) void flush();
-  };
-  window.addEventListener("online", kick);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") kick();
-  });
-  kick();
-}
-
-/** Màn chat vừa có lượt mới hoặc minh họa mới: nhớ ở máy ngay, rồi gửi lên. */
-export function saveConversation(id: string, characterId: CharacterId, messages: HistoryMessage[]): void {
-  if (gone.has(id) || !account()) return;
-  const prev = readLocal(id);
-  const next = applyScreen(prev, id, characterId, messages, Date.now());
-  write(next);
-  if (sendable(next).length > 0) {
-    trim(id);
-    void flush();
-  }
-}
-
-export type LoadResult = { kind: "ok"; conversation: LocalConversation } | { kind: "none" | "gone" | "auth" | "error" };
-
-async function load(path: string): Promise<LoadResult> {
-  try {
-    const res = await call(path);
-    if (res.status === 401) return { kind: "auth" };
-    if (res.status === 404) return { kind: "none" };
-    if (res.status === 410) return { kind: "gone" };
-    if (!res.ok) return { kind: "error" };
-    const { conversation } = (await res.json()) as { conversation: Conversation | null };
-    if (!conversation) return { kind: "none" };
-    const merged = mergeServer(conversation, readLocal(conversation.id));
-    write(merged);
-    trim(merged.id);
-    return { kind: "ok", conversation: merged };
-  } catch {
-    return { kind: "error" };
-  }
-}
-
-export async function loadConversation(id: string): Promise<LoadResult> {
-  const r = await load(`/api/lich-su/${id}`);
-  if (r.kind === "gone") markGone(id);
-  return r;
-}
-
-export const loadLatest = (characterId: string): Promise<LoadResult> => load(`/api/lich-su/moi-nhat?nhan-vat=${characterId}`);
-
-/** Cuộc gần nhất với nhân vật trong bản nhớ tạm (đã có ít nhất một lời đáp). */
-export function latestLocal(characterId: string): LocalConversation | null {
-  return localAll().find((c) => c.characterId === characterId && answered(c.messages).length > 0) ?? null;
-}
-
-export interface HistoryItem extends ConversationSummary {
-  /** Còn lượt chưa lên máy chủ. */
-  unsaved: boolean;
-}
-
-function localItem(c: LocalConversation): HistoryItem {
-  return {
-    id: c.id,
-    characterId: c.characterId,
-    title: titleOf(c.messages),
-    updatedAt: c.updatedAt,
-    turns: answered(c.messages).filter((m) => m.role === "user").length,
-    unsaved: sendable(c).length > 0,
-  };
-}
-
-/** Danh sách cho trang Lịch sử: của máy chủ, cộng cuộc còn lượt chờ ở máy này. Máy chủ lỗi thì chỉ có bản ở máy. */
-export async function listHistory(): Promise<{ items: HistoryItem[]; source: "server" | "local" | "auth" }> {
-  const local = localAll()
-    .filter((c) => answered(c.messages).length > 0)
-    .map(localItem);
-  try {
-    const res = await call("/api/lich-su");
-    if (res.status === 401) return { items: [], source: "auth" };
-    if (!res.ok) return { items: local, source: "local" };
-    const { conversations } = (await res.json()) as { conversations: ConversationSummary[] };
-    const waiting = new Map(local.filter((c) => c.unsaved).map((c) => [c.id, c]));
-    const items = conversations.map((c): HistoryItem => {
-      const mine = waiting.get(c.id);
-      waiting.delete(c.id);
-      return mine ? { ...c, updatedAt: Math.max(c.updatedAt, mine.updatedAt), turns: Math.max(c.turns, mine.turns), unsaved: true } : { ...c, unsaved: false };
-    });
-    return { items: [...items, ...waiting.values()].sort((a, b) => b.updatedAt - a.updatedAt), source: "server" };
-  } catch {
-    return { items: local, source: "local" };
-  }
-}
-
-/** Xóa một cuộc ở máy chủ rồi ở máy này. */
-export async function deleteConversation(id: string): Promise<"ok" | "auth" | "error"> {
-  try {
-    const res = await call(`/api/lich-su/${id}`, { method: "DELETE" });
-    if (res.status === 401) return "auth";
-    if (!res.ok && res.status !== 404) return "error";
-  } catch {
-    return "error";
-  }
-  markGone(id);
-  if (status.state === "full") void flush();
-  return "ok";
 }

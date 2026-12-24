@@ -3,8 +3,7 @@ import { LOGIN_HINT_COOKIE, loginHref, needsLogin, type PublicUser } from "@/lib
 
 // Trạng thái tài khoản phía trình duyệt (Phase 12).
 // - Cookie dvhk_dn (trình duyệt đọc được) cho biết máy này đang đăng nhập; máy chủ không tin cookie này.
-// - Tên, email, ảnh lấy từ /api/auth/me, nhớ tạm trong localStorage để thanh trên cùng hiện ngay khi tải lại trang
-//   và khi CSDL đang ngủ.
+// - Tên, email, ảnh lấy từ /api/auth/me (đọc cookie phiên), nhớ tạm trong localStorage để thanh trên cùng hiện ngay.
 
 export type AccountState =
   | { status: "unknown" }
@@ -68,7 +67,7 @@ export async function refreshAccount(): Promise<void> {
       set({ status: "guest" });
       return;
     }
-    if (!res.ok) return; // CSDL đang ngủ hay lỗi: giữ thông tin đã nhớ
+    if (!res.ok) return; // máy chủ lỗi: giữ thông tin đã nhớ
     const data = (await res.json()) as { user?: PublicUser };
     if (data.user) {
       writeCache(data.user);
@@ -116,37 +115,18 @@ export function gatedHref(href: string): string {
   return needsLogin(href) && !hasLoginHint() ? loginHref(href) : href;
 }
 
-/** Đăng xuất: xóa phiên ở máy chủ và cookie, quên thông tin đã nhớ. false: chưa đăng xuất được (máy chủ không trả lời). */
-export async function logout(): Promise<boolean> {
+/**
+ * Đăng xuất. `forget`: quên luôn việc đã đồng ý trên máy này (nút "Xóa dữ liệu trên máy này").
+ * false: chưa đăng xuất được vì máy chủ không trả lời; cookie phiên là HttpOnly, chỉ máy chủ xóa được.
+ */
+export async function logout(forget = false): Promise<boolean> {
   try {
-    const res = await fetch("/api/auth/dang-xuat", { method: "POST", cache: "no-store" });
+    const res = await fetch(`/api/auth/dang-xuat${forget ? "?quen=1" : ""}`, { method: "POST", cache: "no-store" });
     if (!res.ok) return false;
   } catch {
-    // Cookie phiên là HttpOnly, chỉ máy chủ xóa được: không báo đăng xuất khi thật ra vẫn còn đăng nhập.
     return false;
   }
   writeCache(null);
   set({ status: "guest" });
   return true;
-}
-
-/** Xóa tài khoản và toàn bộ dữ liệu trên máy chủ. Trả mã lỗi nếu không xóa được. */
-export async function deleteAccount(): Promise<"ok" | "unavailable" | "rate-limited" | "network"> {
-  try {
-    const res = await fetch("/api/tai-khoan", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ xacNhan: "XOA" }),
-      cache: "no-store",
-    });
-    if (res.status === 429) return "rate-limited";
-    if (res.ok || res.status === 401) {
-      writeCache(null);
-      set({ status: "guest" });
-      return "ok";
-    }
-    return "unavailable";
-  } catch {
-    return "network";
-  }
 }

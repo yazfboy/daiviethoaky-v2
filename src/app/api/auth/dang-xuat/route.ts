@@ -1,29 +1,19 @@
-import { clearSessionCookies, isSecure, NO_STORE, revokeSession, sessionClaims } from "@/lib/server/auth";
-import { forbiddenOrigin, sameOrigin } from "@/lib/server/authRoutes";
-import { getStore, withTimeout } from "@/lib/server/db";
-import { hashSessionId } from "@/lib/server/sessionToken";
+import { clearSessionCookies, isSecure, NO_STORE, revokeSession, sessionUser } from "@/lib/server/auth";
+import { consentCookie, forbiddenOrigin, sameOrigin } from "@/lib/server/authRoutes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/auth/dang-xuat: đăng xuất (Phase 12). Xóa cookie ngay; phiên bị thu hồi trong tiến trình (API AI chặn
-// ngay) và xóa khỏi CSDL nếu CSDL trả lời kịp. CSDL lỗi thì vẫn đăng xuất được ở máy này.
-
-export async function POST(req: Request): Promise<Response> {
+// POST /api/auth/dang-xuat: đăng xuất (Phase 12). Xóa cookie phiên và hủy phiên.
+// ?quen=1 (nút "Xóa dữ liệu trên máy này"): quên luôn việc đã đồng ý, lần sau đăng nhập ở máy này được hỏi lại từ đầu.
+export function POST(req: Request): Response {
   if (!sameOrigin(req)) return forbiddenOrigin();
-  const c = sessionClaims(req);
+  const c = sessionUser(req);
+  const headers = new Headers(NO_STORE);
   if (c) {
     revokeSession(c.sid);
-    const store = getStore();
-    if (store) {
-      try {
-        await withTimeout(store.deleteSession(hashSessionId(c.sid)), 5_000);
-      } catch (e) {
-        console.error(`[auth] Không xóa được phiên trong CSDL: ${(e as Error).message}`);
-      }
-    }
+    if (new URL(req.url).searchParams.get("quen") === "1") headers.append("Set-Cookie", consentCookie(req, c.uid, false));
   }
-  const headers = new Headers(NO_STORE);
   for (const ck of clearSessionCookies(isSecure(req))) headers.append("Set-Cookie", ck);
   return Response.json({ ok: true }, { headers });
 }

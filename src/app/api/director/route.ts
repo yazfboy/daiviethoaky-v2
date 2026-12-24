@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // Chạy độc lập với /api/chat. Đạo diễn lỗi thì vẫn trả 200 với shot "none" để chat không bị ảnh hưởng.
 
 export async function POST(req: Request): Promise<Response> {
-  // Phase 12: phải đăng nhập (chỉ kiểm chữ ký cookie, không đợi CSDL).
+  // Phase 12: phải đăng nhập.
   const who = requireAiUser(req);
   if (who instanceof Response) return who;
   let body: unknown;

@@ -1,18 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { Portrait } from "@/components/Portrait";
 import { BTN_PRIMARY, BTN_QUIET, Dialog } from "@/components/topbar/Dialog";
-import { LegacyImportDialog } from "@/components/topbar/LegacyImportDialog";
-import { loginHref } from "@/lib/authProtocol";
 import { getCharacter } from "@/lib/characters";
-import { OPEN_LATEST_EVENT } from "@/lib/client/events";
-import { deleteConversation, listHistory, type HistoryItem } from "@/lib/client/historyStore";
-import { legacyDeclined, legacyItems, type LegacyItem } from "@/lib/client/legacyHistory";
+import { adoptOldHistory, deleteConversation, listHistory, onConversationGone, type HistoryItem } from "@/lib/client/historyStore";
 
 const LINK = "text-cinnabar underline decoration-cinnabar/40 underline-offset-2 hover:decoration-cinnabar";
-const goLogin = () => window.location.assign(loginHref("/lich-su"));
 
 /** "Hôm nay, 14:05", "Hôm qua, 9:30", "20/12/2026, 9:30". */
 function when(ms: number): string {
@@ -27,75 +22,37 @@ function when(ms: number): string {
 
 export function HistoryList() {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
-  const [offline, setOffline] = useState(false);
   const [asking, setAsking] = useState<HistoryItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState(false);
-  const [legacy, setLegacy] = useState<LegacyItem[]>([]);
-  const [importing, setImporting] = useState(false);
-
-  const load = useCallback(async () => {
-    const r = await listHistory();
-    if (r.source === "auth") {
-      goLogin();
-      return;
-    }
-    setItems(r.items);
-    setOffline(r.source === "local");
-    // Lịch sử cũ đã từng từ chối: vẫn đưa lên được từ đây.
-    setLegacy(legacyDeclined() ? legacyItems() : []);
-  }, []);
 
   useEffect(() => {
-    void load();
-    const again = () => void load();
-    window.addEventListener(OPEN_LATEST_EVENT, again);
-    return () => window.removeEventListener(OPEN_LATEST_EVENT, again);
-  }, [load]);
-
-  const remove = async () => {
-    if (!asking) return;
-    setDeleting(true);
-    setDeleteError(false);
-    const r = await deleteConversation(asking.id);
-    setDeleting(false);
-    if (r === "auth") {
-      goLogin();
-      return;
-    }
-    if (r === "error") {
-      setDeleteError(true);
-      return;
-    }
-    setItems((list) => list?.filter((c) => c.id !== asking.id) ?? null);
-    setAsking(null);
-  };
+    adoptOldHistory();
+    const load = () => setItems(listHistory());
+    load();
+    // Vừa xóa, xóa ở thẻ khác, hoặc quay lại thẻ này sau khi trò chuyện ở thẻ khác.
+    const off = onConversationGone(load);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      off();
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, []);
 
   return (
-    <div className="mt-6">
-      {offline && (
-        <p role="status" className="status-line mb-4 rounded bg-paper-deep/70 px-3 py-2 text-[15px] text-ink-soft">
-          Chưa tải được danh sách từ máy chủ, dưới đây chỉ là các cuộc còn nhớ ở máy này.{" "}
-          <button type="button" className={LINK} onClick={() => void load()}>
-            Tải lại
-          </button>
-        </p>
-      )}
+    <div className="mt-3">
+      <p className="text-[15px] leading-relaxed text-ink-soft">Lịch sử chỉ nằm trong trình duyệt của máy này, sang máy khác không xem được.</p>
 
       {items === null ? (
-        <p role="status" className="py-6 text-[15px] text-ink-faint">
-          Đang tải lịch sử…
-        </p>
+        <div className="min-h-40" aria-busy="true" />
       ) : items.length === 0 ? (
-        <p className="py-4 text-[16px] leading-relaxed text-ink-soft">
-          Chưa có cuộc trò chuyện nào.{" "}
+        <p className="py-6 text-[16px] leading-relaxed text-ink-soft">
+          Chưa có cuộc trò chuyện nào trên máy này.{" "}
           <TransitionLink href="/" className={LINK}>
             Chọn một người để hỏi chuyện
           </TransitionLink>
           .
         </p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="mt-5 divide-y divide-line border-y border-line">
           {items.map((c) => {
             const character = getCharacter(c.characterId);
             if (!character) return null;
@@ -112,15 +69,11 @@ export function HistoryList() {
                   <p className="mt-1 text-[14px] text-ink-faint">
                     <span className="text-cinnabar">{character.name}</span> · {when(c.updatedAt)}
                     {c.turns > 1 && <> · {c.turns} câu hỏi</>}
-                    {c.unsaved && <> · còn lượt chưa lưu</>}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setDeleteError(false);
-                    setAsking(c);
-                  }}
+                  onClick={() => setAsking(c)}
                   aria-label={`Xóa cuộc trò chuyện: ${c.title}`}
                   className="relative z-10 min-h-11 shrink-0 rounded-md px-3 text-[14px] text-ink-soft transition-colors hover:bg-paper-deep hover:text-cinnabar"
                 >
@@ -132,41 +85,24 @@ export function HistoryList() {
         </ul>
       )}
 
-      {legacy.length > 0 && (
-        <p className="mt-5 text-[15px] leading-relaxed text-ink-soft">
-          Trình duyệt này còn lịch sử cũ chưa nằm trong tài khoản.{" "}
-          <button type="button" className={LINK} onClick={() => setImporting(true)}>
-            Đưa lên tài khoản
-          </button>
-        </p>
-      )}
-
-      {importing && (
-        <LegacyImportDialog
-          items={legacy}
-          onClose={() => {
-            setImporting(false);
-            void load();
-          }}
-        />
-      )}
       {asking && (
-        <Dialog title="Xóa cuộc trò chuyện này?" onClose={() => setAsking(null)} busy={deleting}>
+        <Dialog title="Xóa cuộc trò chuyện này?" onClose={() => setAsking(null)}>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
-            Cuộc với {getCharacter(asking.characterId)?.name}, bắt đầu bằng “{asking.title}”, sẽ bị xóa khỏi tài khoản ở mọi máy. Không khôi phục
-            được.
+            Cuộc với {getCharacter(asking.characterId)?.name}, bắt đầu bằng “{asking.title}”, sẽ bị xóa khỏi máy này. Không khôi phục được.
           </p>
-          {deleteError && (
-            <p role="alert" className="mt-3 rounded border border-cinnabar/50 bg-paper px-3 py-2 text-[15px] text-cinnabar-deep">
-              Máy chủ chưa trả lời nên cuộc này chưa bị xóa. Đợi một lát rồi thử lại.
-            </p>
-          )}
           <div className="mt-6 flex flex-wrap gap-2">
-            <button type="button" className={BTN_QUIET} onClick={() => setAsking(null)} disabled={deleting}>
+            <button type="button" className={BTN_QUIET} onClick={() => setAsking(null)}>
               Giữ lại
             </button>
-            <button type="button" className={BTN_PRIMARY} onClick={() => void remove()} disabled={deleting}>
-              {deleting ? "Đang xóa…" : "Xóa cuộc này"}
+            <button
+              type="button"
+              className={BTN_PRIMARY}
+              onClick={() => {
+                deleteConversation(asking.id);
+                setAsking(null);
+              }}
+            >
+              Xóa cuộc này
             </button>
           </div>
         </Dialog>

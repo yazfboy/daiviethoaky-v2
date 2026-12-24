@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { RateFlow, RateLimitedBody } from "@/lib/guardProtocol";
-import { aiUser, authRequired, clearSessionCookies, isSecure } from "@/lib/server/auth";
+import { authRequired, sessionUser } from "@/lib/server/auth";
 import { limiter, rateLimitEnabled, rulesFor } from "@/lib/server/rateLimit";
 import { cookieFrom } from "@/lib/server/sessionToken";
 
@@ -14,14 +14,10 @@ export function readCookie(req: Request, name: string): string | undefined {
   return cookieFrom(req.headers.get("cookie"), name);
 }
 
-/**
- * Kiểm phiên cho API AI: trả mã tài khoản, hoặc phản hồi 401 để route trả về ngay.
- * Chỉ kiểm chữ ký cookie, không đợi CSDL (không làm chậm chữ đầu).
- */
+/** Kiểm phiên cho API AI: trả mã tài khoản, hoặc phản hồi 401 để route trả về ngay. */
 export function requireAiUser(req: Request): { uid: string } | Response {
-  const c = aiUser(req);
-  // Xóa luôn cookie hỏng hay đã thu hồi, để trang đăng nhập không tưởng máy này vẫn đang đăng nhập.
-  return c ? { uid: c.uid } : authRequired(clearSessionCookies(isSecure(req)));
+  const c = sessionUser(req);
+  return c ? { uid: c.uid } : authRequired(req);
 }
 
 /**
@@ -72,9 +68,4 @@ export function logExcerpt(text: string, max = 40): string {
   if (!logUserText()) return "(ẩn)";
   const q = text.replace(/\s+/g, " ").trim();
   return q.length > max ? `${q.slice(0, max)}…` : q;
-}
-
-/** Email trong log: chỉ hiện khi LOG_USER_TEXT bật, còn không thì "(ẩn)". */
-export function logEmail(email: string): string {
-  return logUserText() ? email : "(ẩn)";
 }

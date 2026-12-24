@@ -1,16 +1,20 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-// Mã phiên đăng nhập ký HMAC (Phase 12). Không import "server-only" vì src/proxy.ts cũng dùng file này.
+// Phiên đăng nhập ký HMAC (Phase 12). Không import "server-only" vì src/proxy.ts cũng dùng file này.
 //
-// Cookie: "<sid>.<uid>.<exp>.<sig>"
-//   sid: 24 byte ngẫu nhiên (base64url); trong CSDL chỉ lưu SHA-256 của sid, lộ CSDL không dựng lại được cookie.
-//   uid: mã tài khoản (uuid), exp: hạn (giây Unix), sig: HMAC-SHA256 của 3 phần trên bằng AUTH_SECRET.
-// Các API AI chỉ kiểm chữ ký (không gọi CSDL) nên không làm chậm chữ đầu và vẫn chạy khi CSDL đang ngủ.
+// Máy chủ không có cơ sở dữ liệu và không lưu gì về người dùng: tên, email, ảnh Google nằm ngay trong cookie phiên
+// (HttpOnly, đã ký nên không sửa được). Kiểm phiên chỉ là kiểm chữ ký, không gọi đi đâu, nên không làm chậm chữ đầu.
 
 export interface SessionClaims {
+  /** Mã ngẫu nhiên của lần đăng nhập này, để hủy được khi đăng xuất. */
   sid: string;
+  /** Mã tài khoản, suy ra từ mã Google (accountId). */
   uid: string;
+  /** Hạn (giây Unix). */
   exp: number;
+  name: string;
+  email: string;
+  picture: string | null;
 }
 
 const DEV_SECRET = "dvhk-dev-secret-chi-dung-o-may-khong-dung-tren-render";
@@ -38,37 +42,24 @@ export function newSessionId(): string {
   return b64(randomBytes(24));
 }
 
-/** SHA-256 của sid: khóa của bảng phiên trong CSDL. */
-export function hashSessionId(sid: string): string {
-  return createHash("sha256").update(sid).digest("hex");
+/** Mã tài khoản cố định cho một tài khoản Google. */
+export function accountId(googleSub: string): string {
+  return createHash("sha256").update(`google:${googleSub}`).digest("hex").slice(0, 32);
 }
 
-/** Mã ngắn của tài khoản cho cookie dvhk_dn: trình duyệt dùng để tách bộ nhớ tạm theo tài khoản, không suy ra được uid. */
+/** Mã ngắn cho cookie dvhk_dn: trình duyệt dùng để tách lịch sử theo tài khoản, không suy ra được mã tài khoản. */
 export function accountKey(uid: string): string {
   return createHash("sha256").update(`tk:${uid}`).digest("hex").slice(0, 12);
 }
 
-export function encodeSession(c: SessionClaims, secret: string): string {
-  const payload = `${c.sid}.${c.uid}.${c.exp}`;
-  return `${payload}.${sign(payload, secret)}`;
+export function encodeSession(c: SessionClaims, secret: string, nowSec = Math.floor(Date.now() / 1000)): string {
+  return sealValue("phien", c, c.exp - nowSec, secret, nowSec);
 }
-
-const SID_RE = /^[A-Za-z0-9_-]{32}$/;
-const UID_RE = /^[0-9a-f-]{36}$/;
 
 /** Kiểm chữ ký và hạn; sai hay hết hạn thì null. */
 export function decodeSession(token: string | undefined, secret: string | null, nowSec = Math.floor(Date.now() / 1000)): SessionClaims | null {
-  if (!token || !secret || token.length > 200) return null;
-  const parts = token.split(".");
-  if (parts.length !== 4) return null;
-  const [sid, uid, expRaw, sig] = parts;
-  if (!SID_RE.test(sid) || !UID_RE.test(uid) || !/^\d{1,12}$/.test(expRaw)) return null;
-  const expected = Buffer.from(sign(`${sid}.${uid}.${expRaw}`, secret));
-  const got = Buffer.from(sig);
-  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
-  const exp = Number(expRaw);
-  if (exp <= nowSec) return null;
-  return { sid, uid, exp };
+  const c = unsealValue<SessionClaims>("phien", token, secret, nowSec);
+  return c && typeof c.sid === "string" && typeof c.uid === "string" && typeof c.exp === "number" && typeof c.email === "string" ? c : null;
 }
 
 /** Đọc một cookie từ header Cookie. */
@@ -88,18 +79,21 @@ export function cookieFrom(header: string | null | undefined, name: string): str
   return undefined;
 }
 
-/** Ký / mở một gói dữ liệu nhỏ có hạn (cookie tạm của bước OAuth và bước đồng ý). */
-export function sealValue(data: unknown, ttlSec: number, secret: string, nowSec = Math.floor(Date.now() / 1000)): string {
+/** Các loại gói đã ký. Loại nằm trong chữ ký nên gói của bước này không dùng thay cho bước khác được. */
+export type SealKind = "phien" | "oauth" | "dang-ky" | "dong-y";
+
+/** Ký một gói dữ liệu nhỏ có hạn để đặt vào cookie. */
+export function sealValue(kind: SealKind, data: unknown, ttlSec: number, secret: string, nowSec = Math.floor(Date.now() / 1000)): string {
   const body = b64(Buffer.from(JSON.stringify({ d: data, e: nowSec + ttlSec })));
-  return `${body}.${sign(`seal:${body}`, secret)}`;
+  return `${body}.${sign(`${kind}:${body}`, secret)}`;
 }
 
-export function unsealValue<T>(token: string | undefined, secret: string | null, nowSec = Math.floor(Date.now() / 1000)): T | null {
+export function unsealValue<T>(kind: SealKind, token: string | undefined, secret: string | null, nowSec = Math.floor(Date.now() / 1000)): T | null {
   if (!token || !secret || token.length > 4000) return null;
   const i = token.lastIndexOf(".");
   if (i < 0) return null;
   const body = token.slice(0, i);
-  const expected = Buffer.from(sign(`seal:${body}`, secret));
+  const expected = Buffer.from(sign(`${kind}:${body}`, secret));
   const got = Buffer.from(token.slice(i + 1));
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {

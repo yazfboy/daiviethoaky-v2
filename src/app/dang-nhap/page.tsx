@@ -14,10 +14,9 @@ export const metadata: Metadata = { title: "Đăng nhập · Đại Việt Họa
 
 const ERRORS: Record<string, string> = {
   nhieu: "Bạn đăng nhập hơi nhiều lần liền. Đợi vài phút rồi thử lại nhé.",
-  "cau-hinh": "Máy chủ chưa được cấu hình đăng nhập Google. Nhóm sẽ sớm sửa.",
+  "cau-hinh": "Máy chủ chưa được cấu hình đăng nhập Google. Mong bạn quay lại sau.",
   "het-han": "Lượt đăng nhập vừa rồi để quá lâu nên đã hết hạn. Bấm nút dưới đây để thử lại.",
   google: "Google chưa xác nhận được lượt đăng nhập này. Thử lại sau ít phút.",
-  csdl: "Máy chủ dữ liệu đang khởi động hoặc đang bận. Đợi chừng một phút rồi thử lại.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -40,8 +39,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {character ? `Đăng nhập để trò chuyện với ${character.name}` : "Đăng nhập để trò chuyện"}
         </h1>
         <p className="mt-4 text-[16px] leading-relaxed text-ink-soft">
-          Trò chuyện với các nhân vật cần một tài khoản, để lịch sử của bạn đi theo bạn sang máy khác. App chỉ nhận đăng nhập bằng
-          Google và chỉ đọc tên, email, ảnh đại diện.
+          Trò chuyện với các nhân vật cần đăng nhập bằng Google. App chỉ đọc tên, email, ảnh đại diện và không lưu chúng trên máy
+          chủ. Lịch sử trò chuyện nằm trong trình duyệt của bạn.
         </p>
 
         {cancelled && (
@@ -64,7 +63,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </a>
 
         <p className="mt-5 text-[14px] leading-relaxed text-ink-faint">
-          Lần đầu đăng nhập, bạn sẽ đọc thông báo dữ liệu và xác nhận đủ 18 tuổi trước khi tài khoản được tạo.
+          Lần đầu đăng nhập trên máy này, bạn sẽ đọc thông báo dữ liệu và xác nhận đủ 18 tuổi.
         </p>
         <p className="mt-4 border-t border-line pt-4 text-[15px] leading-relaxed text-ink-soft">
           Chưa muốn đăng nhập? Bạn vẫn xem được{" "}

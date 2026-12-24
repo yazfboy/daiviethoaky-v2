@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LOGIN_HINT_COOKIE, loginHref, SESSION_COOKIE } from "@/lib/authProtocol";
 import { accountKey, authSecret, decodeSession } from "@/lib/server/sessionToken";
 
-// Phase 12: trang trò chuyện và Lịch sử cần đăng nhập. Chưa có phiên hợp lệ (kiểm chữ ký, không gọi CSDL) thì chuyển
+// Phase 12: trang trò chuyện và Lịch sử cần đăng nhập. Chưa có phiên hợp lệ thì chuyển
 // sang /dang-nhap?tiep=<trang định tới>, kể cả link ?vao=/tro-chuyen/<id> từ cổng github.io.
 // Đây chỉ là lớp giao diện: các API vẫn tự kiểm phiên (401).
 

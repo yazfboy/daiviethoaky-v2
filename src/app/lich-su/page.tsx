@@ -3,7 +3,7 @@ import { HistoryList } from "./HistoryList";
 
 export const metadata: Metadata = { title: "Lịch sử · Đại Việt Họa Ký" };
 
-// Trang Lịch sử (Phase 12): các cuộc trò chuyện của tài khoản, mới nhất trên cùng. Cần đăng nhập (src/proxy.ts).
+// Trang Lịch sử (Phase 12): các cuộc trò chuyện trên máy này, mới nhất trên cùng. Cần đăng nhập (src/proxy.ts).
 export default function HistoryPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 py-8 sm:px-6 sm:py-12">

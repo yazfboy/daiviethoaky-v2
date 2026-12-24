@@ -3,6 +3,7 @@ import { DataNotice } from "@/components/DataNotice";
 import { Portrait } from "@/components/Portrait";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { CHARACTERS } from "@/lib/characters";
+import { AUTHOR } from "@/lib/contact";
 import { HOME_PANELS } from "@/lib/ui/homeCopy";
 
 export const metadata: Metadata = {
@@ -56,14 +57,14 @@ export default function AboutPage() {
 
           <Section id="ai" title="AI trả lời và chọn minh họa thế nào">
             <p>
-              Lời của nhân vật do Gemini của Google viết, dựa trên hồ sơ nhân vật nhóm soạn từ sử liệu. Lời hiện dần như đang được kể, và đọc
+              Lời của nhân vật do Gemini của Google viết, dựa trên hồ sơ nhân vật soạn từ sử liệu. Lời hiện dần như đang được kể, và đọc
               thành tiếng được bằng giọng do AI tạo (Gemini TTS) nếu bạn bật giọng đọc.
             </p>
             <p>Mỗi lượt đáp, một AI riêng (gọi là AI Đạo diễn) chọn minh họa theo thứ tự:</p>
             <ol className="list-decimal space-y-1.5 pl-6">
               <li>
                 <strong className="font-semibold text-ink">Sa bàn</strong> khi nhân vật kể một trận có trong kho: Bạch Đằng 938, Bạch Đằng 1288,
-                Chi Lăng – Xương Giang 1427, Ngọc Hồi – Đống Đa 1789. Dữ liệu từng giai đoạn do nhóm soạn sẵn và duyệt sử, AI chỉ chọn trận và
+                Chi Lăng – Xương Giang 1427, Ngọc Hồi – Đống Đa 1789. Dữ liệu từng giai đoạn được soạn sẵn và duyệt sử, AI chỉ chọn trận và
                 giai đoạn.
               </li>
               <li>
@@ -80,9 +81,9 @@ export default function AboutPage() {
 
           <Section id="gioi-han" title="Giới hạn của AI">
             <p>
-              AI có thể nhớ sai năm, nhầm tên người, hay kể thêm chi tiết không có trong sử. Nhóm đã dặn nhân vật không bịa sự kiện và trích
+              AI có thể nhớ sai năm, nhầm tên người, hay kể thêm chi tiết không có trong sử. Nhân vật được dặn không bịa sự kiện và trích
               dẫn, nhưng không chặn được hết. Gặp chi tiết quan trọng, bạn nên tra lại sách sử. Thấy chỗ sai, bấm “Báo sai sử” ngay dưới lời đáp
-              để nhóm sửa.
+              để mình sửa.
             </p>
             <p>
               Nhân vật không bàn chuyện chính trị ngày nay và không biết những gì xảy ra sau đời mình. Chân dung là tranh minh họa cách điệu, không
@@ -101,7 +102,7 @@ export default function AboutPage() {
                 <a className={LINK} href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
                   © OpenStreetMap contributors
                 </a>{" "}
-                (giấy phép ODbL); núi đồi vẽ từ dữ liệu độ cao SRTM của NASA/USGS (công vực). Nhóm tự vẽ lại, không dùng bản đồ dạng ô hay ảnh vệ
+                (giấy phép ODbL); núi đồi vẽ từ dữ liệu độ cao SRTM của NASA/USGS (công vực). Nền được vẽ lại, không dùng bản đồ dạng ô hay ảnh vệ
                 tinh.
               </li>
               <li>
@@ -126,17 +127,19 @@ export default function AboutPage() {
                 Font: Hina Mincho của Satsuyako và Literata của TypeTogether, cùng giấy phép SIL Open Font License 1.1.
               </li>
               <li>
-                Chân dung: nhóm tự vẽ bằng mô hình FLUX.2 [klein] chạy trên máy của nhóm (giấy phép Apache 2.0), không lấy mẫu từ tượng, tranh hay
+                Chân dung: vẽ bằng mô hình AI FLUX.2 [klein] (giấy phép Apache 2.0), không lấy mẫu từ tượng, tranh hay
                 người thật.
               </li>
-              <li>Giọng đọc và lời nhân vật: Google Gemini. Tranh AI: Cloudflare Workers AI. Logo: của nhóm.</li>
+              <li>Giọng đọc và lời nhân vật: Google Gemini. Tranh AI: Cloudflare Workers AI. Logo: của tác giả.</li>
             </ul>
           </Section>
 
-          <Section id="nhom" title="Nhóm thực hiện">
-            {/* CHỦ DỰ ÁN ĐIỀN: tên các thành viên, trường, khoa/lớp, cuộc thi. Không ghi mã số sinh viên. */}
-            <p className="rounded border border-dashed border-cinnabar/60 bg-paper px-3 py-2 text-cinnabar-deep">
-              [Chủ dự án điền: tên các thành viên, trường, cuộc thi. Không ghi mã số sinh viên.]
+          <Section id="tac-gia" title="Người thực hiện">
+            <p>
+              Đại Việt Họa Ký do <strong className="font-semibold text-ink">{AUTHOR.name}</strong> tự làm. Liên hệ:{" "}
+              <a className={LINK} href={`mailto:${AUTHOR.email}`}>
+                {AUTHOR.email}
+              </a>
             </p>
             <p>
               Có góp ý hay thấy lỗi, bạn bấm <strong className="font-semibold text-ink">Góp ý</strong> trên thanh trên cùng.
