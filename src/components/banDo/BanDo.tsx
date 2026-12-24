@@ -122,6 +122,10 @@ export function BanDo({ shown }: BanDoProps) {
   const railRef = useRef<HTMLOListElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const markRefs = useRef(new Map<string, HTMLButtonElement>());
+  /** Thẻ đang mở được mở bằng bàn phím (Enter, Space) hay bằng chuột, chạm. */
+  const moBangPhimRef = useRef(false);
+  /** Focus đang nằm trên điểm do vừa đóng thẻ mở bằng chuột: đưa chuột ra ngoài thì bỏ focus ấy, bấm phím thì giữ. */
+  const choChuotRef = useRef(false);
   const liveRef = useRef<Cam | null>(null);
   const rafRef = useRef(0);
   const touchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -224,9 +228,15 @@ export function BanDo({ shown }: BanDoProps) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [target, size, reduce, shown]);
 
+  // Giảm chuyển động: không tự chạy. Người dùng tự bấm "Tiếp tục" thì vẫn chuyển thời kỳ (nhảy thẳng, không hoạt ảnh),
+  // để chữ trên nút luôn đúng với việc bản đồ đang làm.
+  useEffect(() => {
+    if (reduce) setPlaying(false);
+  }, [reduce]);
+
   // Tự chuyển thời kỳ.
   const running =
-    shown && moMan && playing && !reduce && pageVisible && !hoverMap && !focusMap && !touchMap && openId === null && N > 1;
+    shown && moMan && playing && pageVisible && !hoverMap && !focusMap && !touchMap && openId === null && N > 1;
   useEffect(() => {
     if (!running) return;
     const t = setTimeout(() => setIdx((i) => (i + 1) % N), DUNG_MS);
@@ -263,11 +273,34 @@ export function BanDo({ shown }: BanDoProps) {
   );
 
   // Thẻ điểm: đóng bằng Esc hoặc bấm ra ngoài.
-  const closeCard = useCallback((refocus: boolean) => {
+  // Đóng bằng phím thì trả focus về điểm; focus còn ở đó thì bản đồ tạm ngưng, không đổi thời kỳ làm mất chỗ đang đứng.
+  const closeCard = useCallback((refocus: boolean, bangPhim = false) => {
     setOpenId((id) => {
-      if (id && refocus) requestAnimationFrame(() => markRefs.current.get(id)?.focus());
+      if (id && refocus)
+        requestAnimationFrame(() => {
+          markRefs.current.get(id)?.focus();
+          choChuotRef.current = !moBangPhimRef.current && !bangPhim;
+        });
       return null;
     });
+  }, []);
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!choChuotRef.current || e.pointerType !== "mouse" || !(e.movementX || e.movementY)) return;
+      const area = areaRef.current;
+      if (!area || area.contains(e.target as Node)) return;
+      choChuotRef.current = false;
+      if (area.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    };
+    const onKey = () => {
+      choChuotRef.current = false;
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("keydown", onKey, true);
+    };
   }, []);
   useEffect(() => {
     if (!openId) return;
@@ -288,6 +321,12 @@ export function BanDo({ shown }: BanDoProps) {
     };
   }, [openId, closeCard]);
   useEffect(() => setOpenId(null), [idx]);
+  // Nút đang giữ focus (nút đóng thẻ, điểm của thời kỳ cũ) có thể bị gỡ khỏi trang, khi đó trình duyệt không báo blur.
+  // Nên mỗi lần mở, đóng thẻ hay đổi thời kỳ thì đọc lại focus thật, nếu không bản đồ sẽ kẹt ở trạng thái tạm ngưng.
+  useEffect(() => {
+    const a = document.activeElement;
+    setFocusMap(!!a && !!areaRef.current?.contains(a) && a.matches(":focus-visible"));
+  }, [openId, idx]);
 
   // Bố cục điểm và chữ cố định ở khung hiện tại.
   const W = size?.W ?? 0;
@@ -418,7 +457,10 @@ export function BanDo({ shown }: BanDoProps) {
                     style={{ transform: `translate(${(p.bx - HIT / 2).toFixed(1)}px, ${(p.by - HIT / 2).toFixed(1)}px)` }}
                     aria-label={[d.ten, phu(d), LOAI_TEN[d.loai], d.ganDung ? "vị trí gần đúng" : ""].filter(Boolean).join(", ")}
                     aria-expanded={openId === d.id}
-                    onClick={() => setOpenId((id) => (id === d.id ? null : d.id))}
+                    onClick={(e) => {
+                      moBangPhimRef.current = e.detail === 0;
+                      setOpenId((id) => (id === d.id ? null : d.id));
+                    }}
                   >
                     <KyHieu loai={d.loai} ganDung={d.ganDung} nhanVat={!!d.nhanVat} />
                   </button>
@@ -449,7 +491,7 @@ export function BanDo({ shown }: BanDoProps) {
               className="ban-do-dong"
               aria-label="Đóng thẻ"
               title="Đóng (Esc)"
-              onClick={() => closeCard(true)}
+              onClick={(e) => closeCard(true, e.detail === 0)}
             >
               <svg viewBox="0 0 20 20" aria-hidden focusable="false" className="h-4 w-4">
                 <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
