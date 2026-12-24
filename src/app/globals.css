@@ -857,7 +857,8 @@ html[data-consent="1"] .consent-gate-ssr {
   right: 8px;
   bottom: 8px;
   z-index: 3;
-  max-height: calc(100% - 16px);
+  /* Màn thấp: thẻ được cao quá vùng điểm, che tạm câu tóm tắt, để nút trò chuyện không bị khuất. */
+  max-height: calc(100% + 7rem);
   overflow: auto;
   padding: 0.8rem 0.95rem 0.9rem;
   background: var(--color-then-soft);
@@ -871,6 +872,11 @@ html[data-consent="1"] .consent-gate-ssr {
     right: auto;
     width: min(25rem, calc(100% - 16px));
   }
+}
+.ban-do-loi {
+  padding: 1rem 0;
+  font-size: 14px;
+  color: var(--color-cream-muted);
 }
 .ban-do-dong {
   position: absolute;

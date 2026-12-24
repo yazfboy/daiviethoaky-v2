@@ -122,6 +122,10 @@ export function BanDo({ shown }: BanDoProps) {
   const railRef = useRef<HTMLOListElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const markRefs = useRef(new Map<string, HTMLButtonElement>());
+  /** Thẻ đang mở được mở bằng bàn phím (Enter, Space) hay bằng chuột, chạm. */
+  const moBangPhimRef = useRef(false);
+  /** Đang trả focus về điểm sau khi đóng thẻ mở bằng chuột: không tính là người dùng đưa bàn phím vào bản đồ. */
+  const traFocusRef = useRef(false);
   const liveRef = useRef<Cam | null>(null);
   const rafRef = useRef(0);
   const touchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -224,9 +228,15 @@ export function BanDo({ shown }: BanDoProps) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [target, size, reduce, shown]);
 
+  // Giảm chuyển động: không tự chạy. Người dùng tự bấm "Tiếp tục" thì vẫn chuyển thời kỳ (nhảy thẳng, không hoạt ảnh),
+  // để chữ trên nút luôn đúng với việc bản đồ đang làm.
+  useEffect(() => {
+    if (reduce) setPlaying(false);
+  }, [reduce]);
+
   // Tự chuyển thời kỳ.
   const running =
-    shown && moMan && playing && !reduce && pageVisible && !hoverMap && !focusMap && !touchMap && openId === null && N > 1;
+    shown && moMan && playing && pageVisible && !hoverMap && !focusMap && !touchMap && openId === null && N > 1;
   useEffect(() => {
     if (!running) return;
     const t = setTimeout(() => setIdx((i) => (i + 1) % N), DUNG_MS);
@@ -265,7 +275,12 @@ export function BanDo({ shown }: BanDoProps) {
   // Thẻ điểm: đóng bằng Esc hoặc bấm ra ngoài.
   const closeCard = useCallback((refocus: boolean) => {
     setOpenId((id) => {
-      if (id && refocus) requestAnimationFrame(() => markRefs.current.get(id)?.focus());
+      if (id && refocus)
+        requestAnimationFrame(() => {
+          traFocusRef.current = !moBangPhimRef.current;
+          markRefs.current.get(id)?.focus();
+          traFocusRef.current = false;
+        });
       return null;
     });
   }, []);
@@ -368,7 +383,7 @@ export function BanDo({ shown }: BanDoProps) {
         onPointerLeave={(e) => e.pointerType === "mouse" && setHoverMap(false)}
         onPointerDown={onAreaPointerDown}
         onFocus={(e) => {
-          if ((e.target as Element).matches(":focus-visible")) setFocusMap(true);
+          if (!traFocusRef.current && (e.target as Element).matches(":focus-visible")) setFocusMap(true);
         }}
         onBlur={(e) => {
           if (!areaRef.current?.contains(e.relatedTarget as Node | null)) setFocusMap(false);
@@ -424,7 +439,10 @@ export function BanDo({ shown }: BanDoProps) {
                     style={{ transform: `translate(${(p.bx - HIT / 2).toFixed(1)}px, ${(p.by - HIT / 2).toFixed(1)}px)` }}
                     aria-label={[d.ten, phu(d), LOAI_TEN[d.loai], d.ganDung ? "vị trí gần đúng" : ""].filter(Boolean).join(", ")}
                     aria-expanded={openId === d.id}
-                    onClick={() => setOpenId((id) => (id === d.id ? null : d.id))}
+                    onClick={(e) => {
+                      moBangPhimRef.current = e.detail === 0;
+                      setOpenId((id) => (id === d.id ? null : d.id));
+                    }}
                   >
                     <KyHieu loai={d.loai} ganDung={d.ganDung} nhanVat={!!d.nhanVat} />
                   </button>
