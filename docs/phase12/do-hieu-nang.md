@@ -25,4 +25,15 @@ Chênh lệch nằm trong mức dao động của Gemini (có câu mất hơn 4 
 
 Lần đo đầu (Phase 12 thấp hơn 10 điểm) có việc khác chạy cùng lúc, và khi đó thanh trên cùng kéo cả mã lịch sử, góp ý, cài đặt vào trang chủ (225 KB). Đã tách các phần này ra tải khi cần rồi đo lại.
 
-Đo trước khi chuyển lịch sử về máy người dùng (`thay-doi-24-12.md`). Bản sau đó không gọi thêm API nào trong luồng chat và JS trang chủ không tăng.
+## Đo lại sau khi chuyển lịch sử về máy người dùng và merge Phase 11
+
+Lighthouse mobile của `/`, 5 lượt mỗi bản, xen kẽ, `main` là `be9e1a1`.
+
+| | `main` | Phase 12 |
+|---|---|---|
+| Performance, trung vị | 70 (65–79) | 78 (69–84) |
+| Accessibility | 100 | 100 |
+| CLS, cao nhất | 0 | 0 |
+| JS trang chủ, nén gzip | 203 KB | 211 KB |
+
+Chữ đầu không đo lại: luồng chat không gọi thêm API nào, máy chủ vẫn chỉ kiểm chữ ký cookie.
