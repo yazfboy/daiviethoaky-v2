@@ -16,7 +16,18 @@ import { ClientChatError, streamChat } from "@/lib/client/chatClient";
 import { loginHref } from "@/lib/authProtocol";
 import { preloadImage, requestShot } from "@/lib/client/directorClient";
 import { createPacer } from "@/lib/client/pacer";
-import { clearHistory, loadHistory, newId, saveHistory, type StoredMessage } from "@/lib/client/chatStorage";
+import { OPEN_LATEST_EVENT } from "@/lib/client/events";
+import { newId, type StoredMessage } from "@/lib/client/chatStorage";
+import {
+  latestLocal,
+  loadConversation,
+  loadLatest,
+  onConversationGone,
+  readLocal,
+  saveConversation,
+  useSyncState,
+} from "@/lib/client/historyStore";
+import { isConversationId } from "@/lib/historyProtocol";
 import { requestPainting } from "@/lib/client/paintingClient";
 import { unlockAudioContext } from "@/lib/client/sfxPlayer";
 import {
@@ -41,6 +52,7 @@ import type { SaBanRef } from "@/lib/saBan/types";
 import { cleanModelText } from "@/lib/text";
 import { Portrait } from "@/components/Portrait";
 import { MenuButton } from "@/components/topbar/TopBar";
+import { openFeedback } from "@/components/topbar/uiStore";
 
 interface UiMessage extends StoredMessage {
   /** streaming: đang chạy chữ; error: bị lỗi giữa chừng (không lưu vào lịch sử). */
@@ -83,11 +95,17 @@ function paintingIdOf(m: StoredMessage): string | null {
 }
 
 /** Lời gọi chat lỗi kiểu này có thể do máy chủ đang khởi động lại hoặc chưa thức dậy: hỏi /api/health để biết. */
+const sameTurns = (a: StoredMessage[], b: StoredMessage[]) =>
+  a.length === b.length && a.every((m, i) => m.id === b[i].id && m.text === b[i].text && (m.media?.length ?? 0) === (b[i].media?.length ?? 0));
+
 const MAYBE_SERVER_DOWN = new Set<string>(["SERVER_DOWN", "NETWORK", "TIMEOUT"]);
+
+/** Chờ máy chủ trả lịch sử tối đa chừng này rồi cho chat luôn (CSDL có thể đang ngủ). */
+const HISTORY_WAIT_MS = 6_000;
 
 /** Phiên đăng nhập hết hoặc bị hủy giữa chừng (Phase 12): sang trang đăng nhập, xong quay lại đúng màn chat này. */
 function goLogin(): void {
-  window.location.assign(loginHref(window.location.pathname));
+  window.location.assign(loginHref(window.location.pathname + window.location.search));
 }
 
 export function ChatScreen({ character }: { character: Character }) {
@@ -96,7 +114,18 @@ export function ChatScreen({ character }: { character: Character }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ChatErrorCode | null>(null);
   const [input, setInput] = useState("");
-  const [confirmReset, setConfirmReset] = useState(false);
+  // Phase 12: cuộc trò chuyện đang mở (mã nằm trên URL, ?c=<mã>, nên tải lại trang vẫn ở cuộc đó).
+  const [convId, setConvId] = useState<string | null>(null);
+  const convIdRef = useRef<string | null>(null);
+  /** failed: chưa lấy được lịch sử từ máy chủ; missing: mã trên URL không còn; gone: cuộc đang mở vừa bị xóa (ở máy khác). */
+  const [historyNotice, setHistoryNotice] = useState<"failed" | "missing" | "gone" | null>(null);
+  const sync = useSyncState();
+  // Vừa lưu bù được: máy chủ đã trả lời lại, bỏ dòng "chưa tải được lịch sử".
+  const wasRetryingRef = useRef(false);
+  useEffect(() => {
+    if (sync.state === "ok" && wasRetryingRef.current) setHistoryNotice((n) => (n === "failed" ? null : n));
+    wasRetryingRef.current = sync.state === "retry";
+  }, [sync.state]);
   // Minh họa: lượt đáp đang được hiện ảnh (null: ảnh của lượt gần nhất có ảnh), đạo diễn đang tìm, ảnh hỏng link.
   const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
   const [seeking, setSeeking] = useState(false);
@@ -146,24 +175,20 @@ export function ChatScreen({ character }: { character: Character }) {
     el.style.height = `${el.scrollHeight + border}px`;
   }, [input]);
 
-  // Nạp lịch sử từ localStorage (chỉ chạy ở trình duyệt).
-  useEffect(() => {
-    const saved = loadHistory(character.id);
-    setMessages(saved);
-    // Câu hỏi cuối chưa có lời đáp (vd tải lại trang giữa lúc đang trả lời): cho phép gửi lại.
-    if (saved.length > 0 && saved[saved.length - 1].role === "user") setError("INTERRUPTED");
-    setHydrated(true);
-
-    // Tranh AI của các lượt cũ: hỏi máy chủ một lần tranh nào còn, trước khi hiện (không tải ảnh hỏng, không lỗi 404).
+  // Tranh AI của các lượt cũ: hỏi máy chủ một lần tranh nào còn, trước khi hiện (không tải ảnh hỏng, không lỗi 404).
+  const paintingCheckRef = useRef(0);
+  const checkPaintings = useCallback((saved: StoredMessage[]) => {
+    const run = ++paintingCheckRef.current;
     const ids = [...new Set(saved.map(paintingIdOf).filter((x): x is string => !!x))];
     restoredPaintingsRef.current = new Set(ids);
     if (ids.length === 0) {
       setLostPaintings(new Set());
       return;
     }
-    let cancelled = false;
+    setLostPaintings(null);
+    const live = () => paintingCheckRef.current === run;
     void (async () => {
-      for (let attempt = 0; attempt < 3 && !cancelled; attempt++) {
+      for (let attempt = 0; attempt < 3 && live(); attempt++) {
         try {
           const res = await fetch("/api/paintings/check", {
             method: "POST",
@@ -173,7 +198,7 @@ export function ChatScreen({ character }: { character: Character }) {
           if (res.ok) {
             const data = (await res.json()) as { missing?: unknown };
             const missing = Array.isArray(data.missing) ? data.missing.filter((x): x is string => typeof x === "string") : ids;
-            if (!cancelled) setLostPaintings(new Set(missing));
+            if (live()) setLostPaintings(new Set(missing));
             return;
           }
         } catch {
@@ -182,12 +207,120 @@ export function ChatScreen({ character }: { character: Character }) {
         await new Promise((r) => setTimeout(r, 3_000 * (attempt + 1)));
       }
       // Không hỏi được: coi như tranh cũ không còn, hiện dòng chữ thay vì khung ảnh có thể vỡ.
-      if (!cancelled) setLostPaintings(new Set(ids));
+      if (live()) setLostPaintings(new Set(ids));
     })();
-    return () => {
-      cancelled = true;
+  }, []);
+
+  /** Mở một cuộc trong màn chat: đặt mã lên URL, thay lời thoại, đưa vùng minh họa về lượt gần nhất. */
+  const showConversation = useCallback(
+    (id: string, saved: StoredMessage[]) => {
+      const switching = convIdRef.current !== id;
+      convIdRef.current = id;
+      setConvId(id);
+      window.history.replaceState(null, "", `${window.location.pathname}?c=${id}`);
+      setMessages(saved);
+      // Cuộc chưa có lời nào cũng ghi ở máy (không gửi lên), để tải lại trang vẫn ở đúng cuộc mới này.
+      if (saved.length === 0) saveConversation(id, character.id, []);
+      if (switching) {
+        stopVoice({ clearPaused: true });
+        setActiveMediaMsgId(null);
+        setLateMedia(new Set());
+        setSaBanNav(null);
+      }
+      // Câu hỏi cuối chưa có lời đáp (vd tải lại trang giữa lúc đang trả lời): cho phép gửi lại.
+      setError(saved.length > 0 && saved[saved.length - 1].role === "user" ? "INTERRUPTED" : null);
+      checkPaintings(saved);
+      setHydrated(true);
+    },
+    [character.id, checkPaintings],
+  );
+
+  /** Người dùng đã gõ hay đã gửi gì chưa: rồi thì kết quả tới muộn từ máy chủ không được đổi cuộc dưới tay họ. */
+  const touchedRef = useRef(false);
+  const loadRunRef = useRef(0);
+
+  // Mở cuộc trò chuyện (Phase 12). Có ?c=<mã> thì đúng cuộc đó, không thì cuộc gần nhất với nhân vật này, chưa có thì cuộc
+  // mới. Bản nhớ ở máy hiện ngay; bản của máy chủ tới sau thì ghép vào (lượt chat ở máy khác).
+  const openConversation = useCallback(
+    async (wanted: string | null) => {
+      const run = ++loadRunRef.current;
+      const live = () => loadRunRef.current === run;
+      touchedRef.current = false;
+      setHistoryNotice(null);
+      const known = wanted ? readLocal(wanted) : latestLocal(character.id);
+      const local = known?.characterId === character.id ? known : null;
+      if (local) showConversation(local.id, local.messages);
+
+      const startNew = () => showConversation(newId(), []);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      if (!local) {
+        timer = setTimeout(() => {
+          if (!live()) return;
+          setHistoryNotice("failed");
+          startNew();
+        }, HISTORY_WAIT_MS);
+      }
+      // Cuộc vừa bấm "mới" chưa có lời nào thì máy chủ chưa biết: khỏi hỏi.
+      if (wanted && local && !local.synced && local.messages.length === 0) return;
+
+      const r = wanted ? await loadConversation(wanted) : await loadLatest(character.id);
+      clearTimeout(timer);
+      if (!live()) return;
+      if (r.kind === "auth") {
+        goLogin();
+        return;
+      }
+      if (r.kind === "error") {
+        setHistoryNotice("failed");
+        if (!convIdRef.current) startNew();
+        return;
+      }
+      if (r.kind !== "ok") {
+        if (r.kind === "none" && local) return; // cuộc mới ở máy này, chưa lên máy chủ
+        if (touchedRef.current || busyRef.current) return;
+        if (!wanted) {
+          if (!convIdRef.current) startNew();
+          return;
+        }
+        convIdRef.current = null;
+        await openConversation(null);
+        setHistoryNotice("missing");
+        return;
+      }
+      const c = r.conversation;
+      if (c.characterId !== character.id) {
+        // Mã đúng nhưng của nhân vật khác (URL bị sửa tay): sang đúng nhân vật.
+        window.location.replace(`/tro-chuyen/${c.characterId}?c=${c.id}`);
+        return;
+      }
+      setHistoryNotice(null);
+      if (busyRef.current) return;
+      const switching = convIdRef.current !== c.id;
+      if (switching && touchedRef.current) return;
+      if (switching && local && local.updatedAt > c.updatedAt) return; // cuộc ở máy này mới hơn, đang chờ lưu
+      if (!switching && sameTurns(c.messages, shownRef.current)) return;
+      showConversation(c.id, c.messages);
+    },
+    [character.id, showConversation],
+  );
+
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("c");
+    void openConversation(isConversationId(wanted) ? wanted : null);
+    const latest = () => {
+      if (!busyRef.current) void openConversation(null);
     };
-  }, [character.id]);
+    window.addEventListener(OPEN_LATEST_EVENT, latest);
+    const offGone = onConversationGone((id) => {
+      if (id === convIdRef.current) setHistoryNotice("gone");
+    });
+    return () => {
+      loadRunRef.current++;
+      paintingCheckRef.current++;
+      window.removeEventListener(OPEN_LATEST_EVENT, latest);
+      offGone();
+    };
+  }, [openConversation]);
 
   // Lời gọi minh họa bị chặn (vượt giới hạn / phiên đăng nhập đã hết): báo trong vùng minh họa hoặc mời đăng nhập lại.
   useEffect(
@@ -248,16 +381,21 @@ export function ChatScreen({ character }: { character: Character }) {
     wakeServer(0);
   }, []);
 
-  // Lưu những lượt đã hoàn tất (bỏ qua lượt đang chạy / bị lỗi), kèm minh họa của từng lượt.
+  // Lưu những lượt đã hoàn tất (bỏ qua lượt đang chạy / bị lỗi), kèm minh họa của từng lượt: ở máy ngay, lên tài khoản bằng
+  // request riêng (historyStore). Trong lúc chữ đang chạy các lượt đã xong không đổi nên không ghi lại.
+  const shownRef = useRef<UiMessage[]>([]);
   useEffect(() => {
-    if (!hydrated) return;
-    saveHistory(
+    const done = messages.filter((m) => !m.status);
+    const before = shownRef.current;
+    shownRef.current = done;
+    if (!hydrated || !convId || convIdRef.current !== convId) return;
+    if (before.length === done.length && before.every((m, i) => m === done[i])) return;
+    saveConversation(
+      convId,
       character.id,
-      messages
-        .filter((m) => !m.status)
-        .map(({ id, role, text, media }) => (media?.length ? { id, role, text, media } : { id, role, text })),
+      done.map(({ id, role, text, media }) => (media?.length ? { id, role, text, media } : { id, role, text })),
     );
-  }, [messages, hydrated, character.id]);
+  }, [messages, hydrated, convId, character.id]);
 
   // Hủy luồng chat, giọng đọc, yêu cầu đạo diễn và vẽ tranh khi rời trang (kể cả đổi nhân vật, AC6).
   useEffect(() => {
@@ -513,6 +651,7 @@ export function ChatScreen({ character }: { character: Character }) {
   const send = () => {
     const text = input.trim();
     if (!text || busyRef.current || !hydrated || blocked) return;
+    touchedRef.current = true;
     if (getTtsEnabled()) unlockAudioContext();
     const history: StoredMessage[] = [
       ...messages.filter((m) => !m.status),
@@ -529,6 +668,7 @@ export function ChatScreen({ character }: { character: Character }) {
 
   const retry = () => {
     if (busyRef.current || blocked) return;
+    touchedRef.current = true;
     if (getTtsEnabled()) unlockAudioContext();
     const history = messages.filter((m) => !m.status);
     if (history.length === 0 || history[history.length - 1].role !== "user") {
@@ -538,7 +678,8 @@ export function ChatScreen({ character }: { character: Character }) {
     void run(history);
   };
 
-  const resetConversation = () => {
+  /** Cuộc trò chuyện mới (Phase 12): cuộc đang mở giữ nguyên trong Lịch sử. */
+  const newConversation = () => {
     runIdRef.current++;
     abortRef.current?.abort();
     abortRef.current = null;
@@ -553,13 +694,13 @@ export function ChatScreen({ character }: { character: Character }) {
     setLateMedia(new Set());
     setSaBanNav(null);
     busyRef.current = false;
-    clearHistory(character.id);
-    setMessages([]);
-    setError(null);
+    loadRunRef.current++;
+    setHistoryNotice(null);
     setBusy(false);
     setInput("");
-    setConfirmReset(false);
+    showConversation(newId(), []);
     stickToBottomRef.current = true;
+    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -665,6 +806,17 @@ export function ChatScreen({ character }: { character: Character }) {
     },
     [character.id],
   );
+  // "Báo sai sử" (Phase 12): gửi kèm nhân vật, câu hỏi và đúng lời đáp bị báo.
+  const reportTurn = useCallback(
+    (turnId: string) => {
+      const list = shownRef.current;
+      const i = list.findIndex((m) => m.id === turnId);
+      if (i < 0) return;
+      const question = list.slice(0, i).reverse().find((m) => m.role === "user")?.text ?? null;
+      openFeedback({ characterId: character.id, question, reply: list[i].text });
+    },
+    [character.id],
+  );
   const stopTurnVoice = useCallback(() => {
     stopVoice();
   }, []);
@@ -689,33 +841,16 @@ export function ChatScreen({ character }: { character: Character }) {
             <h1 className="font-display truncate text-[1.05rem] leading-tight text-quy sm:text-2xl">{character.name}</h1>
             <p className="truncate text-[13px] text-cream-muted">{character.title}</p>
           </div>
-          {confirmReset ? (
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={resetConversation}
-                className="min-h-11 rounded-md bg-cinnabar px-2.5 text-[13px] font-medium text-seal-ink transition hover:bg-seal active:scale-[0.97] sm:px-3 sm:text-sm"
-              >
-                Xóa và bắt đầu lại
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="min-h-11 rounded-md px-2.5 text-[13px] text-cream transition hover:text-quy active:scale-[0.97] sm:text-sm"
-              >
-                Giữ lại
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => (messages.length === 0 && !error ? resetConversation() : setConfirmReset(true))}
-              className="min-h-11 shrink-0 rounded-md border border-dong/60 px-2 text-[13px] text-quy transition hover:border-quy hover:bg-quy/10 active:scale-[0.97] sm:px-3 sm:text-sm"
-            >
-              <span className="sm:hidden">Cuộc mới</span>
-              <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={newConversation}
+            disabled={messages.length === 0 && !error}
+            aria-label="Cuộc trò chuyện mới"
+            className="min-h-11 shrink-0 rounded-md border border-dong/60 px-2 text-[13px] text-quy transition hover:border-quy hover:bg-quy/10 active:scale-[0.97] disabled:border-dong/30 disabled:text-cream-muted disabled:hover:bg-transparent sm:px-3 sm:text-sm"
+          >
+            <span className="sm:hidden">Cuộc mới</span>
+            <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
+          </button>
           {/* Phase 12, phương án A: trên điện thoại thanh chung ẩn, nút mục lục nằm ở đây. */}
           <MenuButton className="md:hidden" />
         </div>
@@ -802,6 +937,7 @@ export function ChatScreen({ character }: { character: Character }) {
                     voiceCached={voice.cacheVersion >= 0 && hasCachedTurnAudio(m.id)}
                     onPlayVoice={playTurnVoice}
                     onStopVoice={stopTurnVoice}
+                    onReport={reportTurn}
                   />
                 ),
               )}
@@ -836,6 +972,8 @@ export function ChatScreen({ character }: { character: Character }) {
             </div>
           </div>
 
+          {/* Lịch sử theo tài khoản (Phase 12): đang tải, chưa lưu được, cuộc đã bị xóa. */}
+          <HistoryLine loading={!hydrated} notice={historyNotice} sync={sync.state} onNew={newConversation} />
           {/* Mất mạng: báo ngay trên ô nhập, có mạng lại thì tự mở. */}
           {!online && (
             <p role="status" className="status-line fade-in mx-3 mb-2 rounded bg-paper-deep/80 px-3 py-2 text-sm text-ink-soft md:mx-0">
@@ -858,7 +996,10 @@ export function ChatScreen({ character }: { character: Character }) {
                 id="chat-input"
                 ref={inputRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  touchedRef.current = true;
+                  setInput(e.target.value);
+                }}
                 onKeyDown={onKeyDown}
                 onFocus={() => wakeServer()}
                 rows={1}
@@ -906,6 +1047,7 @@ const ModelBubble = memo(function ModelBubble({
   voiceCached = false,
   onPlayVoice,
   onStopVoice,
+  onReport,
 }: {
   name: string;
   /** Mã nhân vật, cho bước làm sạch chữ (vd Nguyễn Trãi không tự xưng "ta"). */
@@ -929,13 +1071,15 @@ const ModelBubble = memo(function ModelBubble({
   voiceCached?: boolean;
   onPlayVoice?: (turnId: string, text: string) => void;
   onStopVoice?: () => void;
+  /** Báo sai sử cho lượt này (Phase 12); lời chào không có. */
+  onReport?: (turnId: string) => void;
 }) {
   const shown = cleanModelText(text, characterId);
   const canPlayVoice = !!turnId && !!shown && (!streaming || voiceActive);
   return (
     <article className={`max-w-[92%] self-start sm:max-w-[85%] ${className}`}>
       <p className="font-display mb-1 text-[15px] text-cinnabar">{name}</p>
-      <div className="frame-double rounded-lg bg-scroll px-4 py-3 text-[15.5px] leading-relaxed sm:text-base">
+      <div className="loi-thoai frame-double rounded-lg bg-scroll px-4 py-3 text-[15.5px] leading-relaxed sm:text-base">
         {streaming && !shown ? (
           <p className="flex items-center gap-2.5 text-ink-soft italic">
             <PulseStar size={18} className="text-cinnabar not-italic" />
@@ -993,17 +1137,65 @@ const ModelBubble = memo(function ModelBubble({
               <span>{voiceActive ? (voiceLoading ? "Đang tải giọng…" : "Dừng đọc") : voiceCached ? "Nghe lại" : "Nghe"}</span>
             </button>
           )}
+          {onReport && turnId && shown && !streaming && !broken && (
+            <button
+              type="button"
+              onClick={() => onReport(turnId)}
+              className="relative px-1 py-0.5 text-[13px] text-ink-soft underline decoration-ink-faint/40 underline-offset-2 transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] hover:text-cinnabar hover:decoration-cinnabar"
+            >
+              Báo sai sử
+            </button>
+          )}
         </div>
       )}
     </article>
   );
 });
 
+/** Một dòng nhỏ trên ô nhập về việc lưu lịch sử. Không chặn trò chuyện. */
+function HistoryLine({
+  loading,
+  notice,
+  sync,
+  onNew,
+}: {
+  loading: boolean;
+  notice: "failed" | "missing" | "gone" | null;
+  sync: "ok" | "retry" | "full";
+  onNew: () => void;
+}) {
+  const text =
+    notice === "gone"
+      ? "Cuộc trò chuyện này đã bị xóa khỏi tài khoản nên lượt mới không được lưu."
+      : sync === "full"
+        ? "Tài khoản đã đủ số lượt lưu tối đa. Xóa bớt cuộc cũ ở trang Lịch sử để lưu tiếp; lượt mới tạm giữ ở máy này."
+        : sync === "retry"
+          ? "Chưa lưu được lên tài khoản. Lượt vừa rồi vẫn giữ ở máy này và sẽ tự lưu khi kết nối lại."
+          : notice === "missing"
+            ? "Cuộc trò chuyện trong đường dẫn không còn trong tài khoản."
+            : notice === "failed"
+              ? "Chưa tải được lịch sử từ tài khoản. Bạn cứ trò chuyện, lịch sử cũ vẫn còn trên máy chủ."
+              : loading
+                ? "Đang mở lịch sử…"
+                : null;
+  if (!text) return null;
+  return (
+    <p role="status" className="status-line fade-in mx-3 mb-2 rounded bg-paper-deep/80 px-3 py-2 text-sm text-ink-soft md:mx-0">
+      {text}
+      {notice === "gone" && (
+        <button type="button" onClick={onNew} className="ml-2 text-cinnabar underline decoration-cinnabar/40 underline-offset-2 hover:decoration-cinnabar">
+          Mở cuộc mới
+        </button>
+      )}
+    </p>
+  );
+}
+
 const UserBubble = memo(function UserBubble({ text }: { text: string }) {
   return (
     <article className="max-w-[88%] self-end sm:max-w-[75%]">
       <p className="mb-1 text-right text-[13px] text-ink-faint">Bạn</p>
-      <div className="rounded-lg bg-ink/90 px-4 py-2.5 text-[15.5px] leading-relaxed text-scroll sm:text-base">
+      <div className="loi-thoai rounded-lg bg-ink/90 px-4 py-2.5 text-[15.5px] leading-relaxed text-scroll sm:text-base">
         <p className="break-words whitespace-pre-wrap">{text}</p>
       </div>
     </article>

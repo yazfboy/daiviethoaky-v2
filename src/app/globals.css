@@ -669,6 +669,14 @@ html:not([data-auth="1"]) .auth-user {
   display: none;
 }
 
+/* Cỡ chữ lời thoại (mục Cài đặt): cỡ "vừa" giữ như cũ. */
+html[data-co-chu="lon"] .loi-thoai {
+  font-size: 1.1875rem;
+}
+html[data-co-chu="rat-lon"] .loi-thoai {
+  font-size: 1.4375rem;
+}
+
 .topbar-pop {
   animation: topbar-pop 0.16s ease-out both;
 }

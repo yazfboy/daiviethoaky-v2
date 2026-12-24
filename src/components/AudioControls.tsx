@@ -26,15 +26,24 @@ export function useVoiceState() {
   return useSyncExternalStore(subscribeVoice, getVoiceSnapshot, getServerVoiceSnapshot);
 }
 
+/** Bật/tắt tiếng hiệu ứng: dùng chung cho các nút loa và mục Cài đặt (Phase 12). */
+export function applySfx(on: boolean): void {
+  setSfxEnabled(on);
+  if (!on) stopAllSfx();
+  else unlockAudioContext();
+}
+
+/** Bật/tắt giọng đọc: dùng chung cho công tắc ở màn chat và mục Cài đặt (Phase 12). */
+export function applyTts(on: boolean): void {
+  setTtsEnabled(on);
+  if (!on) stopVoice({ clearPaused: true });
+  else unlockAudioContext();
+}
+
 /** Nút loa nhỏ gọn tắt/bật tiếng hiệu ứng ở chân trang chủ (mặc định bật, không tải trước file tiếng nào). */
 export function HomeSfxToggle({ className = "" }: { className?: string }) {
   const { sfx } = useAudioPrefs();
-  const toggle = () => {
-    const next = !sfx;
-    setSfxEnabled(next);
-    if (!next) stopAllSfx();
-    else unlockAudioContext();
-  };
+  const toggle = () => applySfx(!sfx);
   return (
     <button
       type="button"
@@ -58,22 +67,8 @@ export function ChatAudioBar() {
   const { sfx, tts } = useAudioPrefs();
   const voice = useVoiceState();
 
-  const toggleSfx = () => {
-    const next = !sfx;
-    setSfxEnabled(next);
-    if (!next) stopAllSfx();
-    else unlockAudioContext();
-  };
-
-  const toggleTts = () => {
-    const next = !tts;
-    setTtsEnabled(next);
-    if (!next) {
-      stopVoice({ clearPaused: true });
-    } else {
-      unlockAudioContext();
-    }
-  };
+  const toggleSfx = () => applySfx(!sfx);
+  const toggleTts = () => applyTts(!tts);
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 py-0.5">

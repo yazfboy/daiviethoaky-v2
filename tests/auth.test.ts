@@ -180,6 +180,10 @@ describe("luồng tài khoản (kho trong bộ nhớ)", () => {
       req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: await signupCookie(), headers: { Origin: "https://evil.example" } }),
     );
     expect(res.status).toBe(403);
+    const lan = await dk.POST(
+      req("/api/auth/dang-ky", { method: "POST", body: JSON.stringify({ dongY: true }), cookie: await signupCookie(), headers: { Origin: "http://192.168.0.5:3001", Host: "192.168.0.5:3001" } }),
+    );
+    expect(lan.status).toBe(200);
   });
 
   it("đăng nhập đo kiểm: cần khóa, và luôn tắt trên Render", async () => {

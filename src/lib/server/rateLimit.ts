@@ -26,6 +26,7 @@ export const DEFAULT_RULES: Record<RateFlow, FlowRules> = {
   // Phase 12. "session" ở đây là theo tài khoản (hoặc theo IP khi chưa đăng nhập).
   login: { session: [{ max: 10, windowSec: 600 }], ip: [{ max: 30, windowSec: 600 }, { max: 100, windowSec: 3600 }] },
   account: { session: [{ max: 10, windowSec: 600 }], ip: [{ max: 30, windowSec: 600 }] },
+  history: { session: [{ max: 90, windowSec: 60 }, { max: 1200, windowSec: 3600 }], ip: [{ max: 300, windowSec: 60 }] },
   feedback: { session: [{ max: 5, windowSec: 600 }, { max: 20, windowSec: 86400 }], ip: [{ max: 10, windowSec: 600 }, { max: 40, windowSec: 86400 }] },
 };
 

@@ -19,7 +19,7 @@ export function DataNotice({ className = "" }: { className?: string }) {
       </p>
       <p>
         <strong className="font-semibold text-ink">Lưu ở đâu.</strong> Cơ sở dữ liệu Neon và máy chủ Render, cả hai đặt ở Oregon, Mỹ. Mail
-        xác nhận và góp ý đi qua hộp thư Gmail của nhóm.
+        xác nhận và góp ý đi qua hộp thư Gmail của nhóm. Trình duyệt giữ một bản nhớ tạm của lịch sử, đăng xuất thì xóa.
       </p>
       <p>
         <strong className="font-semibold text-ink">Gửi cho AI.</strong> Những gì bạn gõ được gửi tới Gemini, dịch vụ AI miễn phí của Google
@@ -28,7 +28,7 @@ export function DataNotice({ className = "" }: { className?: string }) {
         lời đáp được gửi tới Google Gemini TTS để đọc thành tiếng; giọng đọc do AI tạo.
       </p>
       <p>
-        <strong className="font-semibold text-ink">Xóa thế nào.</strong> Xóa từng cuộc ở trang Lịch sử. Xóa hẳn tài khoản trong menu ảnh đại
+        <strong className="font-semibold text-ink">Xóa thế nào.</strong> Xóa từng cuộc ở trang Lịch sử: nội dung mất ngay, máy chủ chỉ còn mã của cuộc. Xóa hẳn tài khoản trong menu ảnh đại
         diện: máy chủ xóa ngay mọi dữ liệu kể trên. Muốn nhóm xóa cả mail góp ý đã nhận, bạn gửi một góp ý nói rõ điều đó.
       </p>
       <p>Chân dung nhân vật là tranh minh họa, không phải chân dung thật.</p>

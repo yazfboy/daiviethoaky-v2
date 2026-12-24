@@ -31,6 +31,7 @@ export function Dialog({
   useEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
+    const before = document.activeElement as HTMLElement | null;
     const undo = inertOthers(sheet.parentElement ?? sheet);
     const focusables = () =>
       Array.from(sheet.querySelectorAll<HTMLElement>("button, a[href], input, textarea, select, [tabindex]:not([tabindex='-1'])")).filter(
@@ -61,6 +62,7 @@ export function Dialog({
     return () => {
       document.removeEventListener("keydown", onKey);
       undo();
+      if (before?.isConnected) before.focus();
     };
   }, [initialFocus]);
 

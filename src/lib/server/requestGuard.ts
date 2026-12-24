@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { RateFlow, RateLimitedBody } from "@/lib/guardProtocol";
-import { aiUser, authRequired } from "@/lib/server/auth";
+import { aiUser, authRequired, clearSessionCookies, isSecure } from "@/lib/server/auth";
 import { limiter, rateLimitEnabled, rulesFor } from "@/lib/server/rateLimit";
 import { cookieFrom } from "@/lib/server/sessionToken";
 
@@ -20,7 +20,8 @@ export function readCookie(req: Request, name: string): string | undefined {
  */
 export function requireAiUser(req: Request): { uid: string } | Response {
   const c = aiUser(req);
-  return c ? { uid: c.uid } : authRequired();
+  // Xóa luôn cookie hỏng hay đã thu hồi, để trang đăng nhập không tưởng máy này vẫn đang đăng nhập.
+  return c ? { uid: c.uid } : authRequired(clearSessionCookies(isSecure(req)));
 }
 
 /**

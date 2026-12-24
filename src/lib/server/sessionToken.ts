@@ -43,6 +43,11 @@ export function hashSessionId(sid: string): string {
   return createHash("sha256").update(sid).digest("hex");
 }
 
+/** Mã ngắn của tài khoản cho cookie dvhk_dn: trình duyệt dùng để tách bộ nhớ tạm theo tài khoản, không suy ra được uid. */
+export function accountKey(uid: string): string {
+  return createHash("sha256").update(`tk:${uid}`).digest("hex").slice(0, 12);
+}
+
 export function encodeSession(c: SessionClaims, secret: string): string {
   const payload = `${c.sid}.${c.uid}.${c.exp}`;
   return `${payload}.${sign(payload, secret)}`;

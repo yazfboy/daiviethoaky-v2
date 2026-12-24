@@ -1,16 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion/PageTransition";
 import { Portrait } from "@/components/Portrait";
-import { loginHref, needsLogin } from "@/lib/authProtocol";
-import { deleteAccount, logout, useAccount } from "@/lib/client/account";
+import { loginHref } from "@/lib/authProtocol";
+import { useAccount } from "@/lib/client/account";
 import { inertOthers } from "@/lib/client/consent";
+import { OPEN_LATEST_EVENT } from "@/lib/client/events";
 import { CHARACTERS } from "@/lib/characters";
-import { BTN_PRIMARY, BTN_QUIET, Dialog } from "./Dialog";
 import { AvatarFallback, CaretMark, CloseMark, MenuMark } from "./icons";
-import { closePanel, openPanel, useTopPanel } from "./uiStore";
+import { closePanel, openFeedback, openPanel, useTopPanel } from "./uiStore";
 import { useMenu } from "./useMenu";
 
 // Thanh trên cùng ở mọi trang (Phase 12): Trò chuyện (chọn nhanh 4 nhân vật), Lịch sử, Giới thiệu, Góp ý, Cài đặt và
@@ -18,12 +19,20 @@ import { useMenu } from "./useMenu";
 // Màn chat trên điện thoại (< 768 px): thanh này ẩn, nút mục lục nằm ở đầu màn chat (phương án A, xem MenuButton).
 // Thanh nằm dưới intro và rồng chuyển cảnh (z-index thấp hơn), không che chúng.
 
+// Các hộp thoại và phần lịch sử chỉ tải khi mở hoặc khi đã đăng nhập, để trang chủ của khách không nặng thêm.
+const FeedbackDialog = dynamic(() => import("./FeedbackDialog").then((m) => m.FeedbackDialog), { ssr: false });
+const SettingsDialog = dynamic(() => import("./SettingsDialog").then((m) => m.SettingsDialog), { ssr: false });
+const LogoutDialog = dynamic(() => import("./AccountDialogs").then((m) => m.LogoutDialog), { ssr: false });
+const DeleteAccountDialog = dynamic(() => import("./AccountDialogs").then((m) => m.DeleteAccountDialog), { ssr: false });
+const LegacyPrompt = dynamic(() => import("./LegacyPrompt").then((m) => m.LegacyPrompt), { ssr: false });
+
 const NAV_ITEM =
   "relative inline-flex min-h-11 items-center gap-1.5 rounded px-3 text-[15px] text-cream transition-colors hover:text-quy aria-[current=page]:text-quy aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:bottom-1.5 aria-[current=page]:after:h-px aria-[current=page]:after:bg-quy";
 
 export function TopBar() {
   const pathname = usePathname();
   const panel = useTopPanel();
+  const signedIn = useAccount().status === "user";
 
   // Đổi trang thì đóng mọi tấm đang mở.
   useEffect(() => {
@@ -49,7 +58,7 @@ export function TopBar() {
             <TransitionLink href="/gioi-thieu" className={NAV_ITEM} aria-current={current("/gioi-thieu")}>
               Giới thiệu
             </TransitionLink>
-            <button type="button" className={NAV_ITEM} onClick={() => openPanel("feedback")}>
+            <button type="button" className={NAV_ITEM} onClick={() => openFeedback()}>
               Góp ý
             </button>
             <button type="button" className={NAV_ITEM} onClick={() => openPanel("settings")}>
@@ -66,9 +75,17 @@ export function TopBar() {
 
       {panel === "menu" && <MobileMenu />}
       {panel === "delete-account" && <DeleteAccountDialog />}
-      {(panel === "feedback" || panel === "settings") && <ComingDialog panel={panel} />}
+      {panel === "logout" && <LogoutDialog />}
+      {panel === "feedback" && <FeedbackDialog />}
+      {panel === "settings" && <SettingsDialog />}
+      {signedIn && <LegacyPrompt />}
     </>
   );
+}
+
+/** Chọn lại đúng nhân vật đang mở: đường dẫn không đổi nên báo màn chat tự về cuộc gần nhất. */
+function reopenIfSame(pathname: string, href: string): void {
+  if (pathname === href) window.dispatchEvent(new Event(OPEN_LATEST_EVENT));
 }
 
 /** Nút mục lục (điện thoại, máy tính bảng). Màn chat trên điện thoại đặt nút này ở đầu màn chat. */
@@ -108,7 +125,10 @@ function ChatPicker() {
               href={`/tro-chuyen/${c.id}`}
               role="menuitem"
               tabIndex={-1}
-              onClick={() => close()}
+              onClick={() => {
+                close();
+                reopenIfSame(pathname, `/tro-chuyen/${c.id}`);
+              }}
               className="flex min-h-12 items-center gap-3 rounded px-2 py-1.5 text-cream transition-colors hover:bg-then-line/60 hover:text-quy focus-visible:bg-then-line/60"
             >
               <Portrait character={c} face className="h-10 w-9 shrink-0" />
@@ -166,15 +186,8 @@ function AccountControl() {
 
 function UserMenu({ ssrOnly }: { ssrOnly: boolean }) {
   const account = useAccount();
-  const pathname = usePathname();
   const { open, close, buttonProps, menuProps } = useMenu();
   const user = account.status === "user" ? account.user : null;
-
-  const doLogout = async () => {
-    close();
-    await logout();
-    if (needsLogin(pathname)) window.location.assign("/");
-  };
 
   return (
     <div className={`relative ${ssrOnly ? "auth-user" : ""}`}>
@@ -199,7 +212,7 @@ function UserMenu({ ssrOnly }: { ssrOnly: boolean }) {
               <p className="truncate text-[13px] text-cream-muted">{user?.email ?? ""}</p>
             </div>
           </div>
-          <button type="button" role="menuitem" tabIndex={-1} onClick={() => void doLogout()} className="mt-1 flex min-h-11 w-full items-center rounded px-2 text-left text-[15px] transition-colors hover:bg-then-line/60 hover:text-quy focus-visible:bg-then-line/60">
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); openPanel("logout"); }} className="mt-1 flex min-h-11 w-full items-center rounded px-2 text-left text-[15px] transition-colors hover:bg-then-line/60 hover:text-quy focus-visible:bg-then-line/60">
             Đăng xuất
           </button>
           <button
@@ -281,7 +294,10 @@ function MobileMenu() {
             <li key={c.id}>
               <TransitionLink
                 href={`/tro-chuyen/${c.id}`}
-                onClick={() => closePanel()}
+                onClick={() => {
+                  closePanel();
+                  reopenIfSame(pathname, `/tro-chuyen/${c.id}`);
+                }}
                 className="flex flex-col items-center gap-1.5 rounded px-1 py-2 text-center text-cream transition-colors hover:bg-then-line/60 hover:text-quy"
               >
                 <Portrait character={c} face className="h-16 w-14" />
@@ -298,7 +314,7 @@ function MobileMenu() {
           <TransitionLink href="/gioi-thieu" onClick={() => closePanel()} className={row} aria-current={pathname === "/gioi-thieu" ? "page" : undefined}>
             Giới thiệu
           </TransitionLink>
-          <button type="button" className={row} onClick={() => openPanel("feedback")}>
+          <button type="button" className={row} onClick={() => openFeedback()}>
             Góp ý
           </button>
           <button type="button" className={row} onClick={() => openPanel("settings")}>
@@ -319,11 +335,7 @@ function MobileMenu() {
               <button
                 type="button"
                 className={`${row} mt-2`}
-                onClick={async () => {
-                  closePanel();
-                  await logout();
-                  if (needsLogin(pathname)) window.location.assign("/");
-                }}
+                onClick={() => openPanel("logout")}
               >
                 Đăng xuất
               </button>
@@ -339,82 +351,5 @@ function MobileMenu() {
         </div>
       </div>
     </div>
-  );
-}
-
-function DeleteAccountDialog() {
-  const [state, setState] = useState<"ask" | "busy" | "done" | "error">("ask");
-  const [msg, setMsg] = useState("");
-  const run = async () => {
-    setState("busy");
-    const r = await deleteAccount();
-    if (r === "ok") {
-      setState("done");
-      return;
-    }
-    setMsg(
-      r === "rate-limited"
-        ? "Thao tác hơi dồn. Đợi vài phút rồi thử lại."
-        : r === "network"
-          ? "Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại."
-          : "Máy chủ dữ liệu đang bận hoặc đang khởi động. Đợi chừng một phút rồi thử lại; tài khoản chưa bị xóa.",
-    );
-    setState("error");
-  };
-  if (state === "done") {
-    return (
-      <Dialog title="Đã xóa tài khoản" onClose={() => window.location.assign("/")}>
-        <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
-          Tài khoản và toàn bộ dữ liệu của bạn trên máy chủ đã được xóa. Nếu sau này đăng nhập lại bằng Google, bạn sẽ bắt đầu như người mới.
-        </p>
-        <div className="mt-6">
-          <button type="button" className={BTN_PRIMARY} onClick={() => window.location.assign("/")}>
-            Về trang chủ
-          </button>
-        </div>
-      </Dialog>
-    );
-  }
-  return (
-    <Dialog title="Xóa tài khoản?" onClose={closePanel} busy={state === "busy"} initialFocus="none">
-      <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-ink-soft">
-        <p>
-          Máy chủ sẽ xóa ngay <strong className="font-semibold text-ink">tên, email, ảnh đại diện, mọi cuộc trò chuyện và góp ý</strong> gắn với tài
-          khoản này. Không khôi phục được.
-        </p>
-        <p>Nếu sau này đăng nhập lại bằng Google, bạn sẽ bắt đầu như người mới, không còn lịch sử cũ.</p>
-        {state === "error" && (
-          <p role="alert" className="rounded border border-cinnabar/50 bg-paper px-3 py-2 text-cinnabar-deep">
-            {msg}
-          </p>
-        )}
-      </div>
-      <div className="mt-6 flex flex-wrap gap-2">
-        <button type="button" className={BTN_QUIET} onClick={closePanel} disabled={state === "busy"}>
-          Giữ tài khoản
-        </button>
-        <button type="button" className={BTN_PRIMARY} onClick={() => void run()} disabled={state === "busy"}>
-          {state === "busy" ? "Đang xóa…" : "Xóa vĩnh viễn"}
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-/** Góp ý và Cài đặt: làm ở bước 3 của Phase 12. */
-function ComingDialog({ panel }: { panel: "feedback" | "settings" }) {
-  return (
-    <Dialog title={panel === "feedback" ? "Góp ý" : "Cài đặt"} onClose={closePanel}>
-      <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
-        {panel === "feedback"
-          ? "Ô gửi góp ý và nút “Báo sai sử” dưới lời đáp sẽ có ở bước 3 của Phase 12."
-          : "Tiếng hiệu ứng, giọng đọc và cỡ chữ lời thoại sẽ chỉnh được ở đây từ bước 3 của Phase 12."}
-      </p>
-      <div className="mt-6">
-        <button type="button" className={BTN_PRIMARY} onClick={closePanel}>
-          Đóng
-        </button>
-      </div>
-    </Dialog>
   );
 }

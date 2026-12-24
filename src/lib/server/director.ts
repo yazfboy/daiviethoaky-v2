@@ -597,6 +597,8 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
   const turn = messages.filter((m) => m.role === "user").length;
   // Bản public (Render) không ghi lời người dùng vào log: xem logExcerpt.
   const excerpt = logExcerpt(messages[messages.length - 1]?.text ?? "");
+  // Lý do do AI viết hay thuật lại câu hỏi nên cũng ẩn theo (Phase 12, AC6).
+  const reason = o.reason ? logExcerpt(o.reason, 300) : "-";
   const decision =
     o.shot.kind === "sa-ban"
       ? `SA BÀN ${o.shot.battle}/${o.shot.stage}`
@@ -621,5 +623,5 @@ export function formatDirectorLog(characterId: string, messages: ChatTurn[], o: 
   ].filter(Boolean);
   // Phần vẽ tranh AI bật: ghi thêm quyết định vẽ (cùng lượt gọi AI).
   const painting = o.paintingMode ? ` · tranh: ${o.paintingBrief ? `vẽ "${o.paintingBrief.subjectKey}"` : "không vẽ"}` : "";
-  return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision}${painting} · lý do: ${o.reason || "-"} · ${extra.join(" · ")}`;
+  return `[dao-dien] ${characterId} · lượt ${turn} · "${excerpt}" → ${decision}${painting} · lý do: ${reason} · ${extra.join(" · ")}`;
 }

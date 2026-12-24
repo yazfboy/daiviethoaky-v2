@@ -14,9 +14,14 @@ export type AccountState =
 const CACHE_KEY = "dvhk:tai-khoan:v1";
 const SERVER: AccountState = { status: "unknown" };
 
+/** Mã ngắn của tài khoản đang đăng nhập ở máy này (từ cookie dvhk_dn); chưa đăng nhập thì null. */
+export function accountKey(): string | null {
+  if (typeof document === "undefined") return null;
+  return new RegExp(`(?:^|;\\s*)${LOGIN_HINT_COOKIE}=([0-9a-f]{12})(?:;|$)`).exec(document.cookie)?.[1] ?? null;
+}
+
 export function hasLoginHint(): boolean {
-  if (typeof document === "undefined") return false;
-  return new RegExp(`(?:^|;\\s*)${LOGIN_HINT_COOKIE}=1(?:;|$)`).test(document.cookie);
+  return accountKey() !== null;
 }
 
 function readCache(): PublicUser | null {
@@ -111,16 +116,18 @@ export function gatedHref(href: string): string {
   return needsLogin(href) && !hasLoginHint() ? loginHref(href) : href;
 }
 
-/** Đăng xuất: xóa phiên ở máy chủ và cookie, quên thông tin đã nhớ. */
-export async function logout(): Promise<void> {
+/** Đăng xuất: xóa phiên ở máy chủ và cookie, quên thông tin đã nhớ. false: chưa đăng xuất được (máy chủ không trả lời). */
+export async function logout(): Promise<boolean> {
   try {
-    await fetch("/api/auth/dang-xuat", { method: "POST", cache: "no-store" });
+    const res = await fetch("/api/auth/dang-xuat", { method: "POST", cache: "no-store" });
+    if (!res.ok) return false;
   } catch {
-    // máy chủ không trả lời: vẫn xóa cookie báo hiệu ở máy này
-    document.cookie = `${LOGIN_HINT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+    // Cookie phiên là HttpOnly, chỉ máy chủ xóa được: không báo đăng xuất khi thật ra vẫn còn đăng nhập.
+    return false;
   }
   writeCache(null);
   set({ status: "guest" });
+  return true;
 }
 
 /** Xóa tài khoản và toàn bộ dữ liệu trên máy chủ. Trả mã lỗi nếu không xóa được. */

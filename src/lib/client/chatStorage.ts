@@ -1,10 +1,10 @@
 import type { ChatRole } from "@/lib/chatProtocol";
-import { sanitizePaintingRef } from "@/lib/media/painting";
+import { sanitizeMedia } from "@/lib/media/refs";
 import type { MediaRef } from "@/lib/media/types";
-import { sanitizeVideoClip } from "@/lib/media/video";
-import { sanitizeSaBanRef } from "@/lib/saBan/catalog";
 
-// Lưu lịch sử trò chuyện trong localStorage của trình duyệt, tách theo nhân vật.
+// Lịch sử cũ (trước Phase 12) trong localStorage của trình duyệt, mỗi nhân vật một mạch, không gắn tài khoản nào.
+// Phase 12: lịch sử lưu theo tài khoản (historyStore.ts). Khóa cũ này chỉ còn được đọc để hỏi người dùng có đưa lên tài
+// khoản không (legacyHistory.ts); đưa lên xong thì xóa.
 // Phase 3 thêm trường tùy chọn `media` (minh họa của lượt đáp). Lịch sử cũ không có trường này vẫn đọc được
 // nên giữ nguyên khóa v1. Phase 4 thêm `{ kind: "video", ... }`. Phase 5 thêm `{ kind: "painting", id, caption }`
 // (chỉ lưu mã + chú thích, KHÔNG lưu dữ liệu ảnh base64 vào localStorage). Phase 8 thêm `{ kind: "sa-ban", battle, stage }`.
@@ -19,29 +19,6 @@ export interface StoredMessage {
 
 const VERSION = 1;
 const keyFor = (characterId: string) => `dvhk:chat:v${VERSION}:${characterId}`;
-
-/** Giữ lại các tham chiếu minh họa hợp lệ; dữ liệu lạ thì bỏ (không làm hỏng cả lịch sử). */
-function sanitizeMedia(raw: unknown): MediaRef[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const refs: MediaRef[] = [];
-  for (const r of raw) {
-    if (!r || typeof r !== "object") continue;
-    const kind = (r as { kind?: unknown }).kind;
-    if (kind === "image" && typeof (r as { id?: unknown }).id === "string") {
-      refs.push({ kind: "image", id: (r as { id: string }).id });
-    } else if (kind === "video") {
-      const clip = sanitizeVideoClip(r);
-      if (clip) refs.push(clip);
-    } else if (kind === "painting") {
-      const painting = sanitizePaintingRef(r);
-      if (painting) refs.push(painting);
-    } else if (kind === "sa-ban") {
-      const saBan = sanitizeSaBanRef(r);
-      if (saBan) refs.push(saBan);
-    }
-  }
-  return refs.length > 0 ? refs : undefined;
-}
 
 export function loadHistory(characterId: string): StoredMessage[] {
   try {

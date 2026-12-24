@@ -48,7 +48,14 @@ export function backToLogin(req: Request, reason: string, next: string, cookies:
 export function sameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
   if (!origin) return true;
-  return origin === appUrl(req) || origin === new URL(req.url).origin;
+  if (origin === appUrl(req)) return true;
+  // Mở app bằng địa chỉ khác APP_URL (vd IP trong mạng nhà để thử trên điện thoại): so với Host mà trình duyệt gửi,
+  // trang khác nguồn không đặt được header này. req.url không dùng được vì Next đổi tên máy thành localhost.
+  try {
+    return new URL(origin).host === req.headers.get("host");
+  } catch {
+    return false;
+  }
 }
 
 export function forbiddenOrigin(): Response {

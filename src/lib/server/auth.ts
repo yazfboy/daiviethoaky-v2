@@ -3,6 +3,7 @@ import "server-only";
 import { LOGIN_HINT_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SEC } from "@/lib/authProtocol";
 import { getStore, withTimeout, type Store } from "@/lib/server/db";
 import {
+  accountKey,
   authSecret,
   cookieFrom,
   decodeSession,
@@ -32,10 +33,10 @@ function cookieAttrs(secure: boolean, maxAge: number, httpOnly: boolean): string
   return `Path=/; Max-Age=${maxAge}; SameSite=Lax${httpOnly ? "; HttpOnly" : ""}${secure ? "; Secure" : ""}`;
 }
 
-export function sessionCookies(token: string, secure: boolean): string[] {
+export function sessionCookies(token: string, uid: string, secure: boolean): string[] {
   return [
     `${SESSION_COOKIE}=${token}; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, true)}`,
-    `${LOGIN_HINT_COOKIE}=1; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, false)}`,
+    `${LOGIN_HINT_COOKIE}=${accountKey(uid)}; ${cookieAttrs(secure, SESSION_MAX_AGE_SEC, false)}`,
   ];
 }
 
@@ -53,7 +54,7 @@ export async function startSession(store: Store, userId: string, req: Request): 
   const sid = newSessionId();
   const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC;
   await withTimeout(store.createSession({ idHash: hashSessionId(sid), userId, expiresAt: new Date(exp * 1000) }), 12_000);
-  return sessionCookies(encodeSession({ sid, uid: userId, exp }, secret), isSecure(req));
+  return sessionCookies(encodeSession({ sid, uid: userId, exp }, secret), userId, isSecure(req));
 }
 
 /** Đọc và kiểm chữ ký cookie phiên (không gọi CSDL). */

@@ -1,9 +1,19 @@
 import { useSyncExternalStore } from "react";
+import type { CharacterId } from "@/lib/characters";
 
-// Tấm nào của thanh trên cùng đang mở (Phase 12): mục lục điện thoại, Góp ý, Cài đặt, hộp xác nhận xóa tài khoản.
+// Tấm nào của thanh trên cùng đang mở (Phase 12): mục lục điện thoại, Góp ý, Cài đặt, đăng xuất, xóa tài khoản.
 // Dùng chung giữa thanh trên cùng và đầu màn chat trên điện thoại (phương án A: nút mục lục nằm ở đầu màn chat).
 
-export type TopPanel = "menu" | "feedback" | "settings" | "delete-account" | null;
+export type TopPanel = "menu" | "feedback" | "settings" | "logout" | "delete-account" | null;
+
+/** Lời đáp đang bị "Báo sai sử"; null: góp ý chung. */
+export interface ReportTarget {
+  characterId: CharacterId;
+  question: string | null;
+  reply: string;
+}
+let report: ReportTarget | null = null;
+export const reportTarget = (): ReportTarget | null => report;
 
 let panel: TopPanel = null;
 /** Phần tử có focus trước khi mở tấm, để trả focus về khi đóng. */
@@ -14,6 +24,12 @@ export function openPanel(p: Exclude<TopPanel, null>): void {
   if (typeof document !== "undefined" && panel === null) opener = document.activeElement as HTMLElement | null;
   panel = p;
   for (const fn of listeners) fn();
+}
+
+/** Mở hộp Góp ý; có `target` thì là "Báo sai sử" cho lời đáp đó. */
+export function openFeedback(target: ReportTarget | null = null): void {
+  report = target;
+  openPanel("feedback");
 }
 
 export function closePanel(): void {

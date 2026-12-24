@@ -1,5 +1,8 @@
 import postgres from "postgres";
-import type { NewUser, Store, UserRecord } from "./types";
+import type { CharacterId } from "@/lib/characters";
+import { MAX_USER_MESSAGES_TOTAL, titleOf, type Conversation, type HistoryMessage } from "@/lib/historyProtocol";
+import type { MediaRef } from "@/lib/media/types";
+import type { NewUser, SaveResult, Store, UserRecord } from "./types";
 
 // Kho Postgres (Neon) qua postgres.js.
 // - prepare: false vì chuỗi kết nối "pooled" của Neon đi qua PgBouncer chế độ transaction.
@@ -16,6 +19,13 @@ interface UserRow {
   consent_at: Date;
   created_at: Date;
   welcome_mail_at: Date | null;
+}
+
+interface ConversationRow {
+  id: string;
+  character_id: CharacterId;
+  title: string;
+  updated_at: Date;
 }
 
 const toUser = (r: UserRow): UserRecord => ({
@@ -39,6 +49,15 @@ export function createPgStore(url: string): Store {
     max_lifetime: 30 * 60,
     onnotice: () => {},
   });
+
+  const withMessages = async (c: ConversationRow): Promise<Conversation> => {
+    const rows = await sql<{ id: string; role: "user" | "model"; text: string; media: MediaRef[] | null }[]>`
+      select id, role, text, media from messages where conversation_id = ${c.id} order by pos`;
+    const messages: HistoryMessage[] = rows.map((m) =>
+      m.media ? { id: m.id, role: m.role, text: m.text, media: m.media } : { id: m.id, role: m.role, text: m.text },
+    );
+    return { id: c.id, characterId: c.character_id, title: c.title, updatedAt: c.updated_at.getTime(), messages };
+  };
 
   return {
     kind: "postgres",
@@ -82,6 +101,83 @@ export function createPgStore(url: string): Store {
     },
     async deleteSession(idHash) {
       await sql`delete from sessions where id_hash = ${idHash}`;
+    },
+    async listConversations(userId) {
+      const rows = await sql<(ConversationRow & { turns: number })[]>`
+        select c.id, c.character_id, c.title, c.updated_at,
+          (select count(*)::int from messages m where m.conversation_id = c.id and m.role = 'user') as turns
+        from conversations c where c.user_id = ${userId} order by c.updated_at desc`;
+      return rows.map((c) => ({ id: c.id, characterId: c.character_id, title: c.title, updatedAt: c.updated_at.getTime(), turns: c.turns }));
+    },
+    async getConversation(userId, id) {
+      const rows = await sql<ConversationRow[]>`
+        select id, character_id, title, updated_at from conversations where id = ${id} and user_id = ${userId}`;
+      if (rows[0]) return withMessages(rows[0]);
+      const gone = await sql`select 1 from deleted_conversations where user_id = ${userId} and id = ${id}`;
+      return gone.length > 0 ? "gone" : null;
+    },
+    async latestConversation(userId, characterId) {
+      const rows = await sql<ConversationRow[]>`
+        select id, character_id, title, updated_at from conversations
+        where user_id = ${userId} and character_id = ${characterId} order by updated_at desc limit 1`;
+      return rows[0] ? withMessages(rows[0]) : null;
+    },
+    async saveMessages(userId, id, input) {
+      const at = new Date(input.at);
+      return sql.begin(async (tx): Promise<SaveResult> => {
+        // Khóa dòng tài khoản: các lần lưu và xóa của cùng một người chạy lần lượt, không vượt trần, không lọt qua lúc xóa.
+        const owner = await tx`select 1 from users where id = ${userId} for update`;
+        if (owner.length === 0) return "not-found";
+        const gone = await tx`select 1 from deleted_conversations where user_id = ${userId} and id = ${id}`;
+        if (gone.length > 0) return "gone";
+        const [conv] = await tx<{ user_id: string; character_id: string }[]>`select user_id, character_id from conversations where id = ${id}`;
+        if (conv && (conv.user_id !== userId || conv.character_id !== input.characterId)) return "not-found";
+        const ids = input.messages.map((m) => m.id);
+        const known = await tx`select id from messages where conversation_id = ${id} and id in ${tx(ids)}`;
+        const fresh = ids.length - known.length;
+        if (fresh > 0) {
+          const [{ n }] = await tx<{ n: number }[]>`
+            select count(*)::int as n from messages m join conversations c on c.id = m.conversation_id where c.user_id = ${userId}`;
+          if (n + fresh > MAX_USER_MESSAGES_TOTAL) return "full";
+        }
+        if (!conv) {
+          const made = await tx`
+            insert into conversations (id, user_id, character_id, title, created_at, updated_at)
+            values (${id}, ${userId}, ${input.characterId}, ${titleOf(input.messages)}, ${at}, ${at})
+            on conflict (id) do nothing returning id`;
+          // Người khác vừa dùng đúng mã này (gần như không thể xảy ra): coi như không có.
+          if (made.length === 0) return "not-found";
+        }
+        // Một câu lệnh cho cả lô: ít vòng đi về, thứ tự trong mảng là thứ tự pos.
+        const rows = tx.json(input.messages as unknown as Parameters<typeof tx.json>[0]);
+        await tx`
+          insert into messages (conversation_id, id, role, text, media)
+          select ${id}, x.id, x.role, x.text, x.media
+          from jsonb_to_recordset(${rows}::jsonb) as x(id text, role text, text text, media jsonb)
+          on conflict (conversation_id, id) do update set text = excluded.text, media = excluded.media
+          where messages.role = excluded.role`;
+        if (fresh > 0) await tx`update conversations set updated_at = greatest(updated_at, ${at}) where id = ${id}`;
+        return "ok";
+      });
+    },
+    async deleteConversation(userId, id) {
+      return sql.begin(async (tx) => {
+        await tx`select 1 from users where id = ${userId} for update`;
+        const other = await tx`select 1 from conversations where id = ${id} and user_id <> ${userId}`;
+        if (other.length > 0) return false;
+        await tx`delete from conversations where id = ${id} and user_id = ${userId}`;
+        await tx`insert into deleted_conversations (user_id, id) values (${userId}, ${id}) on conflict do nothing`;
+        return true;
+      });
+    },
+    async addFeedback(f) {
+      const [row] = await sql<{ id: string }[]>`
+        insert into feedback (user_id, kind, body, character_id, question, reply)
+        values (${f.userId}, ${f.kind}, ${f.body}, ${f.characterId}, ${f.question}, ${f.reply}) returning id`;
+      return row.id;
+    },
+    async markFeedbackMailed(id) {
+      await sql`update feedback set mailed_at = now() where id = ${id}`;
     },
   };
 }

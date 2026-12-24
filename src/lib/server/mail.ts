@@ -1,6 +1,8 @@
 import "server-only";
 
 import { Google } from "arctic";
+import { getCharacter } from "@/lib/characters";
+import type { CleanFeedback } from "@/lib/feedbackProtocol";
 import { logEmail } from "@/lib/server/requestGuard";
 
 // Gửi mail qua Gmail API bằng tài khoản Gmail của nhóm (Phase 12).
@@ -160,4 +162,26 @@ export function welcomeMail(to: string, name: string, appUrl: string): MailMessa
 <p>Nhóm Đại Việt Họa Ký</p>
 </div></body></html>`;
   return { to, subject: "Tài khoản Đại Việt Họa Ký đã sẵn sàng", text, html };
+}
+
+/** Mail góp ý gửi về nhóm. Chỉ có chữ thuần nên nội dung người dùng gõ không chạy được mã hay giả định dạng. */
+export function feedbackMail(to: string, f: CleanFeedback, at: Date, email: string | null): MailMessage {
+  const who = f.characterId ? (getCharacter(f.characterId)?.name ?? f.characterId) : null;
+  const when = new Intl.DateTimeFormat("vi-VN", { dateStyle: "full", timeStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" }).format(at);
+  const lines = [
+    f.kind === "sai-su" ? `Báo sai sử, lời của ${who}` : "Góp ý chung",
+    `Lúc: ${when} (giờ Việt Nam)`,
+    `Người gửi: ${email ?? "chưa đăng nhập, hoặc chưa đọc được tài khoản"}`,
+    "",
+    "Nội dung góp ý:",
+    f.body,
+  ];
+  if (f.question) lines.push("", "Câu hỏi:", f.question);
+  if (f.reply) lines.push("", "Lời đáp bị báo:", f.reply);
+  return {
+    to,
+    subject: f.kind === "sai-su" ? `[Báo sai sử] ${who}` : "[Góp ý] Đại Việt Họa Ký",
+    text: lines.join("\n"),
+    ...(email ? { replyTo: email } : {}),
+  };
 }
